@@ -72,6 +72,12 @@ namespace DungeonTower.UI
         [Tooltip("Shows the acting hero's actions left, e.g. 'Warrior: 2.5 actions (+1 banked)'.")]
         [SerializeField] private TMPro.TextMeshProUGUI _actionsLabel;
 
+        [Header("Exploration")]
+        [Tooltip("How many actions' worth of walking (1 per straight step, 1.5 per diagonal) counts as one turn while exploring. Each time it's reached, cooldowns, statuses (Poison, Burn, buffs, Doom...) and timed summons tick once for everyone. 3 matches a hero's actions per combat turn.")]
+        [SerializeField, Min(0.5f)] private float _explorationActionsPerTurn = 3f;
+        [Tooltip("Also regenerate MP from Spirit on each exploration turn. Off = Spirit MP regen only happens in combat (armor passive regen still ticks either way).")]
+        [SerializeField] private bool _regenMpWhileExploring = false;
+
         // One hero's starting setup: name, where their creation points
         // go, gear, and belt. Direct asset references, same reasoning as
         // EnemySO — no ID to keep in sync, just drag the asset in.
@@ -955,6 +961,7 @@ namespace DungeonTower.UI
             bool inCombat = IsInCombat();
             if (inCombat == _wasInCombat) return;
             _wasInCombat = inCombat;
+            _explorationHalfSteps = 0;   // the exploration clock starts fresh each time we leave (or enter) a fight
             foreach (var hero in _partyMembers.Where(h => h.IsAlive)) hero.BeginActionPhase();
             Debug.Log(inCombat ? "Combat begins!" : "Combat is over.");
         }
@@ -1230,6 +1237,8 @@ namespace DungeonTower.UI
                     var blocker = FindLivingUnitAt(tile);
                     if (blocker != null && blocker.Faction != Faction.Player) break;   // a roamer wandered into the way
 
+                    var leaderFrom = leader.Position;   // for this step's cost on the exploration clock
+
                     // 1) Plan one step for everybody...
                     var planned = new Dictionary<CombatUnit, GridPosition> { [leader] = tile };
                     var aheadOld = leader.Position;
@@ -1273,10 +1282,20 @@ namespace DungeonTower.UI
                     party.RemoveAll(h => !h.IsAlive);
                     if (!leader.IsAlive) yield break;
 
-                    // 4) Does anybody notice us?
+                    // 4) Does anybody notice us? (If so, combat opens on a fresh
+                    // hero phase — this step doesn't also count as an exploration turn.)
                     if (AlertNoticingEnemies()) break;
 
-                    // 5) Stop when something new shows up.
+                    // 5) Time passes: cooldowns and statuses tick once per
+                    // exploration turn's worth of walking.
+                    if (AdvanceExplorationClock(GridSteps.StepCost(leaderFrom, tile)))
+                    {
+                        party.RemoveAll(h => !h.IsAlive);
+                        if (!leader.IsAlive) yield break;
+                        if (AlertNoticingEnemies()) break;   // a tick can change who sees whom (a summon fading, a buff ending)
+                    }
+
+                    // 6) Stop when something new shows up.
                     bool newSighting = false;
                     foreach (var enemy in _unitViews.Keys.Where(u => u.IsAlive && u.Faction == Faction.Enemy && _fog.IsCurrentlyVisible(u.Position)))
                         if (seen.Add(enemy)) { Debug.Log($"You spot {enemy.DisplayName}."); newSighting = true; }
@@ -1284,6 +1303,84 @@ namespace DungeonTower.UI
                 }
             }
             finally { _movesInProgress--; }
+        }
+
+        // ---- Exploration clock ----------------------------------------------
+        // Out of combat there are no phases, so nothing would ever tick:
+        // cooldowns stayed frozen, Poison never hurt, buffs never ran out.
+        // Instead, the leader's steps count as time passing. Steps cost the
+        // same half-steps they do in combat (straight 2, diagonal 3), and
+        // every _explorationActionsPerTurn actions' worth is one "turn" for
+        // EVERY living unit, heroes and idle enemies alike.
+
+        private int _explorationHalfSteps;   // walked since the last exploration turn
+
+        // Adds one step's cost to the clock. True if at least one turn passed.
+        private bool AdvanceExplorationClock(int halfSteps)
+        {
+            _explorationHalfSteps += halfSteps;
+            int perTurn = Mathf.Max(1, Mathf.RoundToInt(_explorationActionsPerTurn * ActionPoints.HalfPerAction));
+
+            bool ticked = false;
+            while (_explorationHalfSteps >= perTurn)
+            {
+                _explorationHalfSteps -= perTurn;
+                TickExplorationTurn();
+                ticked = true;
+            }
+            return ticked;
+        }
+
+        // One full turn for everyone, start and end together: cooldowns,
+        // start-of-turn statuses (DoT/HoT, stack decay, Doom), end-of-turn
+        // durations, armor passive regen, and timed/round-tick summons.
+        //
+        // Deliberately NOT included: the end-of-turn damage aura passive
+        // (it would hurt idle enemies without waking them up) and, unless
+        // the toggle is on, Spirit MP regen.
+        private void TickExplorationTurn()
+        {
+            Debug.Log("Exploring — a turn passes.");
+
+            foreach (var unit in _unitViews.Keys.Where(u => u.IsAlive).ToList())
+            {
+                if (!unit.IsAlive) continue;   // an earlier unit's tick may have killed it
+
+                // Heroes are mid-phase while exploring (IsOwnersTurn = true), which is
+                // what makes a buff they cast skip its first countdown. Running a full
+                // start+end turn here would clear that, so put it back afterwards.
+                bool wasOwnersTurn = unit.Status.IsOwnersTurn;
+
+                unit.TickCooldowns();
+                if (_regenMpWhileExploring)
+                {
+                    int regenMp = unit.RegenMp();
+                    if (regenMp > 0) Debug.Log($"{unit.DisplayName} recovers {regenMp} MP.");
+                }
+
+                var startTick = unit.Status.OnTurnStart();
+                foreach (var line in startTick.Log) Debug.Log(line);
+
+                if (unit.IsAlive)
+                {
+                    var endTick = unit.Status.OnTurnEnd();
+                    foreach (var line in endTick.Log) Debug.Log(line);
+                }
+
+                unit.Status.RestoreOwnersTurn(wasOwnersTurn);
+
+                if (unit.IsAlive)
+                {
+                    unit.ReceiveHeal(unit.Stats.PassiveHPRegen);
+                    unit.RestoreMp(unit.Stats.PassiveMpRegen);
+                    ApplyEndOfTurnAuraHeal(unit);
+                }
+
+                _unitViews[unit].Refresh();
+                if (!unit.IsAlive) HandleDeath(unit);
+            }
+
+            TickBattlefieldObjects();   // summon durations and round-tick totems/auras
         }
 
         // Idle enemies that can see a hero notice them (and the pack wakes up).
