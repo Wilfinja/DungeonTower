@@ -325,7 +325,19 @@ namespace DungeonTower.UI
             if (_mode != ActionMode.Move) SetMode(ActionMode.Move);
             _inventoryPanel.Hide();
             if (_characterSheet != null) _characterSheet.Hide();
+            CollectChestGems();
             _lootWindow.Show(GetLootableContainersInRange(_battle.CurrentUnit), _battle.CurrentUnit.Stats);
+        }
+
+        private void CollectChestGems()
+        {
+            int total = 0;
+            foreach (var container in GetLootableContainersInRange(_battle.CurrentUnit))
+                if (container is Chest chest) total += chest.TakeGems();
+
+            if (total <= 0) return;
+            ProfileService.AddGems(total);
+            Debug.Log($"Found {total} gem(s) in a chest.");
         }
 
         private void Start()
@@ -434,6 +446,7 @@ namespace DungeonTower.UI
                 var chest = Instantiate(_chestPrefab, GridToWorld.ToWorldPosition(tile), Quaternion.identity, transform);
                 chest.Place(tile);
                 ChestLootRoller.Fill(chest, theme, _currentFloor, _rng);
+                chest.AddGems(RollChestGems(_currentFloor));
                 _chests.Add(chest);
                 placed.Add(tile);
             }

@@ -292,6 +292,7 @@ namespace DungeonTower.UI
             foreach (var armor in container.Armors) save.armors.Add(catalog.NameOf(armor));
             foreach (var pair in container.Potions) save.consumables.Add(catalog.StackOf(pair.Key, pair.Value));
             foreach (var pair in container.Scrolls) save.consumables.Add(catalog.StackOf(pair.Key, pair.Value));
+            if (container is Chest chest) save.gems = chest.Gems;
 
             return save;
         }
@@ -489,6 +490,7 @@ namespace DungeonTower.UI
                 var position = saved.position.ToGrid();
                 var chest = Instantiate(_chestPrefab, GridToWorld.ToWorldPosition(position), Quaternion.identity, transform);
                 chest.Place(position);
+                chest.AddGems(saved.gems);
 
                 foreach (var name in saved.weapons) chest.AddWeapon(catalog.Weapon(name) as WeaponSO);
                 foreach (var name in saved.armors) chest.AddArmor(catalog.Armor(name) as ArmorSO);
