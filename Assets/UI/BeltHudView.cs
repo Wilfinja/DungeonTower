@@ -61,7 +61,7 @@ namespace DungeonTower.UI
             }
             else if (item is IScroll scroll)
             {
-                data.Kind |= InventorySlotKind.Scroll;
+                data.Kind = InventorySlotKind.Scroll;
                 data.OnClick = () => ScrollClicked?.Invoke(scroll);
             }
 

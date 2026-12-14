@@ -1669,6 +1669,9 @@ namespace DungeonTower.UI
             ResolveEquipCost();
         }
 
+        // True while a walk, attack or the enemy turn is still playing out.
+        private bool IsHeroBusy() => _endTurnPending || _movesInProgress > 0 || AnyUnitMoving();
+
         // Potions resolve immediately (self/ally heal, no grid target
         // needed) — same turn-cost rule as equipping.
         // Potions always act on whoever's turn it currently is — there's
@@ -1678,6 +1681,7 @@ namespace DungeonTower.UI
         private void OnPotionUseRequested(IPotion potion)
         {
             if (_battle == null || _battle.Outcome != BattleOutcome.InProgress) return;
+            if (IsHeroBusy()) return;   // the belt HUD stays on screen during a walk or attack
             var unit = _battle.CurrentUnit;
             if (unit.Faction != Faction.Player) return;
 
@@ -1746,6 +1750,7 @@ namespace DungeonTower.UI
         private void OnScrollUseRequested(IScroll scroll)
         {
             if (_battle == null || _battle.Outcome != BattleOutcome.InProgress) return;
+            if (IsHeroBusy()) return;
             var unit = _battle.CurrentUnit;
             if (unit.Faction != Faction.Player) return;
             if (scroll.Ability == null) return;
@@ -1870,17 +1875,13 @@ namespace DungeonTower.UI
         private List<GridPosition> GetSummonTargetTiles(CombatUnit unit, IAbility ability)
             => ability.SummonFollowsOwner
                 ? new List<GridPosition> { unit.Position }   // a following aura always goes on the caster
-<<<<<<< HEAD
-                : GridRange.Within(unit.Position, RangeOf(unit,ability))
-=======
-                : SummonCandidateTiles(unit.Position, ability);
+                : SummonCandidateTiles(unit, unit.Position, ability);
 
         // Every tile a non-following summon could be placed on from `from`:
         // empty, walkable, in range, in line of sight, and not a tile some
         // enemy is already about to walk onto.
-        private List<GridPosition> SummonCandidateTiles(GridPosition from, IAbility ability)
-            => GridRange.Within(from, ability.Range)
->>>>>>> origin/follow-aura
+        private List<GridPosition> SummonCandidateTiles(CombatUnit caster, GridPosition from, IAbility ability)
+            => GridRange.Within(from, RangeOf(caster, ability))
                 .Where(pos => InBounds(pos) && _movementMap.IsWalkable(pos) && FindLivingUnitAt(pos) == null
                     && !_swarmReserved.ContainsValue(pos)
                     && LineOfSight.HasClearPath(from, pos, _sightMap))
@@ -2621,7 +2622,7 @@ namespace DungeonTower.UI
 
                 var candidates = a.SummonFollowsOwner
                     ? new List<GridPosition> { plan.From }
-                    : SummonCandidateTiles(plan.From, a);
+                    : SummonCandidateTiles(enemy, plan.From, a);
                 if (!EnemySummonPlanner.TryChooseAnchor(a, plan.From, candidates, hostiles, allies, out var tile, out var score))
                     continue;
 
@@ -2673,7 +2674,7 @@ namespace DungeonTower.UI
             if (ability.SummonFollowsOwner)
                 tile = enemy.Position;
             else if (FindLivingUnitAt(tile) != null || !_movementMap.IsWalkable(tile)
-                || !enemy.Position.IsWithinRange(tile, ability.Range)
+                || !enemy.Position.IsWithinRange(tile, RangeOf(enemy, ability))
                 || !LineOfSight.HasClearPath(enemy.Position, tile, _sightMap))
                 yield break;
 

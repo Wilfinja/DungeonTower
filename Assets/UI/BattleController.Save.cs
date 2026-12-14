@@ -269,8 +269,12 @@ namespace DungeonTower.UI
                 auraRadius = obj.AuraRadius,
                 affectsAllies = obj.AffectsAllies,
                 ignoreOwnerFaction = obj.IgnoreOwnerFaction,
-                consumedAfterTrigger = obj.ConsumedAfterTrigger
+                consumedAfterTrigger = obj.ConsumedAfterTrigger,
+                followsOwner = obj.FollowsOwner
             };
+
+            if (obj.FollowOffsets != null)
+                foreach (var offset in obj.FollowOffsets) save.followOffsets.Add(new SaveTile(offset));
 
             if (obj.Tiles != null)
                 foreach (var tile in obj.Tiles) save.tiles.Add(new SaveTile(tile));
@@ -545,6 +549,8 @@ namespace DungeonTower.UI
                     AffectsAllies = saved.affectsAllies,
                     IgnoreOwnerFaction = saved.ignoreOwnerFaction,
                     ConsumedAfterTrigger = saved.consumedAfterTrigger,
+                    FollowsOwner = saved.followsOwner,
+                    FollowOffsets = saved.followsOwner ? saved.followOffsets.Select(t => t.ToGrid()).ToList() : null,
                     Statuses = saved.statuses
                 };
 
