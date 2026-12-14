@@ -40,6 +40,8 @@ namespace DungeonTower.Items
         [Min(0.1f)] public float ProjectileTilesPerSecond = 14f;
         [Min(0f), Tooltip("Seconds the projectile's trail/particles keep fading after it lands. 0 = vanish instantly.")]
         public float ProjectileFadeSeconds = 1f;
+        [Tooltip("Chain abilities: a line-based arc drawn between each pair of points. Needs a ChainArc component.")]
+        public GameObject ChainArcPrefab;   // a GameObject because Items can't depend on the UI assembly
 
         [Header("On impact (all optional)")]
         [Tooltip("Plays on every unit (or object) the ability hits.")]

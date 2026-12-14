@@ -210,7 +210,9 @@ namespace DungeonTower.UI
         private readonly List<GridPosition> _chainPicks = new List<GridPosition>();
         private float _chainScale = 1f;
 
-        private static bool IsChain(IAbility a) => a != null && a.AreaShape == AttackShape.Chain;
+        // A chain the player aims hop by hop. Self-cast and Summon abilities keep their normal aiming.
+        private static bool IsChain(IAbility a) => a != null && a.AreaShape == AttackShape.Chain
+            && a.EffectKind != EffectKind.Summon && !AbilityTargeting.IsSelfCast(a);
         private static int ChainLimit(IAbility a) => 1 + a.AreaRadius;
 
         private void Awake()
@@ -1121,6 +1123,7 @@ namespace DungeonTower.UI
         private void SetMode(ActionMode mode, int abilityIndex = 0)
         {
             ClearPathPreview();
+            _chainPicks.Clear();   // switching ability or mode drops a half-made chain
             _mode = mode;
             _gridView.ClearPreviewOverlay();
             var unit = _battle.CurrentUnit;
@@ -1149,20 +1152,23 @@ namespace DungeonTower.UI
                 case ActionMode.Ability:
                     _selectedAbilityIndex = abilityIndex;
                     _reachableTiles = new HashSet<GridPosition>();
-                    _gridView.SetHighlights(
-                        Enumerable.Empty<GridPosition>(),
-                        GetValidAbilityTargetTiles(unit, GetSelectedWeaponAbility(unit)));
+                    RefreshAimHighlights(unit, GetSelectedWeaponAbility(unit));
                     _abilityBar.SetSelected(abilityIndex);
                     break;
 
                 case ActionMode.Scroll:
                     _reachableTiles = new HashSet<GridPosition>();
-                    _gridView.SetHighlights(
-                        Enumerable.Empty<GridPosition>(),
-                        GetValidAbilityTargetTiles(unit, _pendingScroll?.Ability));
+                    RefreshAimHighlights(unit, _pendingScroll?.Ability);
                     break;
             }
         }
+
+        // The red "you can click here" tiles for the ability being aimed.
+        private void RefreshAimHighlights(CombatUnit unit, IAbility ability)
+            => _gridView.SetHighlights(Enumerable.Empty<GridPosition>(), GetValidAbilityTargetTiles(unit, ability));
+
+        private IAbility GetAimedAbility()
+            => _mode == ActionMode.Scroll ? _pendingScroll?.Ability : GetSelectedWeaponAbility(_battle.CurrentUnit);
 
         private void OnMoveSelected()
         {
@@ -1850,7 +1856,7 @@ namespace DungeonTower.UI
             if (AbilityTargeting.IsSelfCast(ability))
                 return new List<GridPosition> { unit.Position };
 
-            if (ability.AreaShape == AttackShape.Chain) return GetChainTargetTiles(unit, ability);
+            if (IsChain(ability)) return GetChainTargetTiles(unit, ability);
             if (ability.AreaShape == AttackShape.Single) return GetSingleTargetTiles(unit, ability);
 
             return GridRange.Within(unit.Position, RangeOf(unit,ability))
@@ -1987,6 +1993,7 @@ namespace DungeonTower.UI
             if (_battle.CurrentUnit.Faction != Faction.Player) return;
 
             if (!HandleInspectInput()) HandleCancelInput();
+            HandleChainConfirmInput();
             HandleHeroCycleInput();
             HandleHoverPreview();
 
@@ -2108,6 +2115,15 @@ namespace DungeonTower.UI
             bool escape = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
             if (!rightClick && !escape) return;
 
+            // Mid-chain, this undoes the last pick instead of leaving aim mode.
+            if (_chainPicks.Count > 0)
+            {
+                if (escape) PauseMenuView.MarkEscapeHandled();
+                _chainPicks.RemoveAt(_chainPicks.Count - 1);
+                RefreshAimHighlights(_battle.CurrentUnit, GetAimedAbility());
+                return;
+            }
+
             // Escape that backs out of something is used up; Escape with nothing to back out of opens the pause menu.
             if (_mode == ActionMode.Move)
             {
@@ -2130,6 +2146,17 @@ namespace DungeonTower.UI
                 ActionMode.Scroll => _pendingScroll?.Ability,
                 _ => null
             };
+
+            // Chain: show the picks so far, plus the hovered tile if it could be next.
+            if (IsChain(ability) && Mouse.current != null)
+            {
+                var path = new List<GridPosition>(_chainPicks);
+                var under = ScreenPointToGridPosition(Mouse.current.position.ReadValue());
+                if (under != null && GetChainTargetTiles(_battle.CurrentUnit, ability).Contains(under.Value))
+                    path.Add(under.Value);
+                _gridView.SetPreviewOverlay(path);
+                return;
+            }
 
             if (ability == null || ability.AreaShape == AttackShape.Single || Mouse.current == null)
             {
@@ -2306,6 +2333,7 @@ namespace DungeonTower.UI
         private void HandleAbilityClick(CombatUnit acting, IAbility ability, GridPosition target, bool isScroll)
         {
             if (ability == null) return;
+            if (IsChain(ability)) { HandleChainClick(acting, ability, target, isScroll); return; }
             if (!GetValidAbilityTargetTiles(acting, ability).Contains(target)) return;
 
             // Lock the aiming UI, spend the scroll and the actions, then play the
@@ -2317,6 +2345,60 @@ namespace DungeonTower.UI
 
             if (IsInCombat()) acting.Actions.SpendActions(ability.ActionCost);   // free while exploring
             StartCoroutine(TrackedAction(PerformAbility(acting, ability, target)));
+            AfterHeroAction();
+        }
+
+        // ---- Chain aiming -------------------------------------------------
+        // One click per jump. Fires on its own at the limit or when there's
+        // nowhere left to jump; clicking the last pick again (or Enter/Space)
+        // fires early.
+        private void HandleChainClick(CombatUnit acting, IAbility ability, GridPosition target, bool isScroll)
+        {
+            if (_chainPicks.Count > 0 && _chainPicks[_chainPicks.Count - 1].Equals(target))
+            {
+                FireChain(acting, ability, isScroll);
+                return;
+            }
+
+            if (!GetChainTargetTiles(acting, ability).Contains(target)) return;
+            _chainPicks.Add(target);
+
+            // Otherwise Enter/Space would also "press" the ability button still selected in the UI.
+            if (UnityEngine.EventSystems.EventSystem.current != null)
+                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+
+            if (_chainPicks.Count >= ChainLimit(ability) || GetChainTargetTiles(acting, ability).Count == 0)
+            {
+                FireChain(acting, ability, isScroll);
+                return;
+            }
+
+            RefreshAimHighlights(acting, ability);   // only the tiles the NEXT jump can reach
+        }
+
+        private void HandleChainConfirmInput()
+        {
+            if (_chainPicks.Count == 0 || Keyboard.current == null || IsHeroBusy()) return;
+            if (!Keyboard.current.enterKey.wasPressedThisFrame
+                && !Keyboard.current.numpadEnterKey.wasPressedThisFrame
+                && !Keyboard.current.spaceKey.wasPressedThisFrame) return;
+
+            var ability = GetAimedAbility();
+            if (IsChain(ability)) FireChain(_battle.CurrentUnit, ability, _mode == ActionMode.Scroll);
+        }
+
+        // Same spend-then-play steps as HandleAbilityClick, with the picked path attached.
+        private void FireChain(CombatUnit acting, IAbility ability, bool isScroll)
+        {
+            var path = new List<GridPosition>(_chainPicks);
+            _chainPicks.Clear();
+            _gridView.ClearHighlights();
+            _gridView.ClearPreviewOverlay();
+            if (isScroll) acting.Belt.TryConsume(_pendingScroll);
+            _pendingScroll = null;
+
+            if (IsInCombat()) acting.Actions.SpendActions(ability.ActionCost);   // free while exploring
+            StartCoroutine(TrackedAction(PerformAbility(acting, ability, path[0], path)));
             AfterHeroAction();
         }
 
@@ -3057,6 +3139,7 @@ namespace DungeonTower.UI
         // decided per-target by ApplyAbilityEffect (Damage/Heal/Buff),
         // since that decision doesn't depend on Single vs AoE.
         private GridPosition _currentImpactTile;   // where the ability being resolved was aimed (for hit-effect direction)
+        private Vector3? _hopOrigin;               // during a chain hop: the point this hop came from
 
         private void ExecuteAbilityAt(CombatUnit attacker, IAbility ability, GridPosition impactTile)
         {
@@ -3090,12 +3173,6 @@ namespace DungeonTower.UI
                         DamageBattlefieldObject(attacker, obj, ability);
                     }
                 }
-                return;
-            }
-
-            if (ability.AreaShape == AttackShape.Chain)
-            {
-                ExecuteChain(attacker, ability, impactTile);
                 return;
             }
 
@@ -3138,7 +3215,7 @@ namespace DungeonTower.UI
 
                 case EffectKind.Heal:
                     int hpBeforeHeal = target.CurrentHp;
-                    int healAmount = HealAmount(attacker, ability);
+                    int healAmount = Mathf.RoundToInt(HealAmount(attacker, ability) * _chainScale);
                     target.ReceiveHeal(healAmount);
                     target.RestoreMp(ability.HealMp);
                     _unitViews[target].Refresh();
@@ -3369,47 +3446,6 @@ namespace DungeonTower.UI
             _unitViews[target].Refresh();
         }
 
-        // Hits whoever's at impactTile, then repeatedly jumps to the nearest
-        // not-yet-hit valid target within `ability.Range` of the PREVIOUS
-        // target, up to `ability.AreaRadius` additional jumps (AreaRadius 2 =
-        // 3 targets total: the initial hit plus 2 jumps). "Valid" follows the
-        // ability's own polarity — enemies for a hostile ability, allies for a
-        // beneficial one. Fizzles early (fewer targets than the max) once
-        // nothing eligible remains in range — that's normal, not an error.
-        //
-        // DESIGN NOTE: this reuses Range/AreaRadius rather than adding new
-        // IAbility fields — Range becomes "max distance per jump" (same
-        // meaning as always: how far this ability can reach) and AreaRadius
-        // becomes "how many further jumps," instead of a physical radius. Say
-        // if you'd rather Chain had its own dedicated field(s) instead.
-        private void ExecuteChain(CombatUnit attacker, IAbility ability, GridPosition impactTile)
-        {
-            var first = FindLivingUnitAt(impactTile);
-            if (first == null || !AbilityTargeting.Affects(ability, first.Faction == attacker.Faction)) return;
-
-            bool targetsAllies = AbilityTargeting.TargetsAllies(ability);
-            var hit = new HashSet<CombatUnit> { first };
-            ApplyAbilityEffect(attacker, first, ability);
-
-            var current = first;
-            for (int jump = 0; jump < ability.AreaRadius; jump++)
-            {
-                var next = _unitViews.Keys
-                    .Where(u => u.IsAlive && !hit.Contains(u)
-                        && (targetsAllies ? u.Faction == attacker.Faction : u.Faction != attacker.Faction)
-                        && AbilityTargeting.Affects(ability, u.Faction == attacker.Faction)
-                        && u.Position.IsWithinRange(current.Position, RangeOf(attacker, ability))
-                        && LineOfSight.HasClearPath(current.Position, u.Position, _sightMap))
-                    .OrderBy(u => u.Position.StepDistance(current.Position))
-                    .FirstOrDefault();
-
-                if (next == null) break;
-                hit.Add(next);
-                ApplyAbilityEffect(attacker, next, ability);
-                current = next;
-            }
-        }
-
         private void SpawnBattlefieldObject(CombatUnit caster, IAbility ability, GridPosition anchorTile)
         {
             bool follows = ability.SummonFollowsOwner;
@@ -3605,7 +3641,12 @@ namespace DungeonTower.UI
             bool defenderWasAlive = defender.IsAlive;
             bool attackerWasAlive = attacker.IsAlive;
 
-            var outcome = DamagePipeline.Apply(attacker, defender, result.Damage);
+            // Chain falloff (1 for everything else). A hit that did damage still does at least the minimum.
+            int damage = result.Damage;
+            if (_chainScale < 1f && damage > 0)
+                damage = Mathf.Max(AttackResolver.MinimumDamage, Mathf.RoundToInt(damage * _chainScale));
+
+            var outcome = DamagePipeline.Apply(attacker, defender, damage);
 
             AlertUnit(defender);
             _unitViews[defender].Refresh();
@@ -4004,8 +4045,18 @@ namespace DungeonTower.UI
         // the ability's actual effect (damage/heal/summon) lands, with
         // impact effects, at that moment. Unseen attacks (fogged attacker
         // AND fogged target) skip the visuals and just resolve.
-        private IEnumerator PerformAbility(CombatUnit attacker, IAbility ability, GridPosition impactTile)
+        // chainPath is the player's picks for a Chain ability; null means jump
+        // automatically (enemies).
+        private IEnumerator PerformAbility(CombatUnit attacker, IAbility ability, GridPosition impactTile,
+                                           IReadOnlyList<GridPosition> chainPath = null)
         {
+            // Includes self-cast chains (not aimed hop by hop, so they auto-jump).
+            if (ability.AreaShape == AttackShape.Chain && ability.EffectKind != EffectKind.Summon)
+            {
+                yield return StartCoroutine(PerformChain(attacker, ability, impactTile, chainPath));
+                yield break;
+            }
+
             var visuals = (ability as AbilitySO)?.Visuals;
             bool show = visuals != null && (attacker.Faction == Faction.Player
                 || _fog.IsCurrentlyVisible(attacker.Position) || _fog.IsCurrentlyVisible(impactTile));
@@ -4167,13 +4218,13 @@ namespace DungeonTower.UI
                 // Same direction HitFeedback knocks the unit back: away from
                 // the hit's origin, or away from the caster if dead center.
                 var pos = GridToWorld.ToWorldPosition(tile);
-                var away = pos - HitOrigin(attacker, ability, _currentImpactTile);
+                var away = pos - (_hopOrigin ?? HitOrigin(attacker, ability, _currentImpactTile));
                 if (away.sqrMagnitude < 0.0001f) away = pos - GridToWorld.ToWorldPosition(attacker.Position);
                 if (away.sqrMagnitude > 0.0001f) rotation = FacingRotation(away);
             }
             else if (v.OrientImpactToAttack)
             {
-                var direction = GridToWorld.ToWorldPosition(tile) - GridToWorld.ToWorldPosition(attacker.Position);
+                var direction = GridToWorld.ToWorldPosition(tile) - (_hopOrigin ?? GridToWorld.ToWorldPosition(attacker.Position));
                 if (direction.sqrMagnitude > 0.0001f) rotation = FacingRotation(direction);
             }
             SpawnEffect(v.ImpactEffectPrefab, tile, v.EffectLifetime, rotation);
@@ -4286,6 +4337,131 @@ namespace DungeonTower.UI
             }
         }
 
+        // ---- Chain execution ----------------------------------------------
+        // The units a chain will hit, in order. A player's path is just their
+        // picks; an enemy starts at impactTile and takes the nearest jump each time.
+        private List<CombatUnit> BuildChainTargets(CombatUnit attacker, IAbility ability,
+            GridPosition firstTile, IReadOnlyList<GridPosition> path)
+        {
+            var result = new List<CombatUnit>();
+
+            if (path != null)
+            {
+                foreach (var tile in path)
+                {
+                    var unit = FindLivingUnitAt(tile);
+                    if (unit != null) result.Add(unit);
+                }
+                return result;
+            }
+
+            var current = FindLivingUnitAt(firstTile);
+            if (current == null || !AbilityTargeting.Affects(ability, current.Faction == attacker.Faction)) return result;
+            result.Add(current);
+
+            var taken = new List<GridPosition> { current.Position };
+            for (int jump = 0; jump < ability.AreaRadius; jump++)
+            {
+                var from = current.Position;
+                var next = ChainCandidates(attacker, ability, from, taken)
+                    .OrderBy(u => u.Position.StepDistance(from))
+                    .FirstOrDefault();
+                if (next == null) break;
+                result.Add(next);
+                taken.Add(next.Position);
+                current = next;
+            }
+            return result;
+        }
+
+        // PerformAbility, one hop at a time: wind up once, then for each target
+        // fly from the previous point and land the hit. Cost, cooldown and any
+        // pushes happen once per cast, not once per hop.
+        private IEnumerator PerformChain(CombatUnit attacker, IAbility ability,
+            GridPosition firstTile, IReadOnlyList<GridPosition> path)
+        {
+            var visuals = (ability as AbilitySO)?.Visuals;
+            var targets = BuildChainTargets(attacker, ability, firstTile, path);
+            bool show = visuals != null && (attacker.Faction == Faction.Player
+                || _fog.IsCurrentlyVisible(attacker.Position) || _fog.IsCurrentlyVisible(firstTile));
+
+            attacker.TriggerCooldown(ability);
+            attacker.SpendMp(ability.MpCost);
+            if (targets.Count == 0) yield break;
+
+            var from = GridToWorld.ToWorldPosition(attacker.Position);
+            if (show)
+            {
+                var to = GridToWorld.ToWorldPosition(targets[0].Position);
+                Action slash = visuals.MeleeEffectPrefab != null
+                    ? () => PlayMeleeEffect(visuals, from, to)
+                    : (Action)null;
+
+                if (visuals.Gathers)
+                    yield return PlayGather(visuals, from, to);
+
+                if (visuals.Lunges)
+                {
+                    float pullBack = visuals.Gathers ? Mathf.Min(visuals.WindUpSeconds, 0.12f) : visuals.WindUpSeconds;
+                    yield return _unitViews[attacker].PlayAttack(to - from, pullBack, slash);
+                }
+                else
+                    slash?.Invoke();
+            }
+
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var target = targets[i];
+                if (!target.IsAlive) continue;
+                var tile = target.Position;
+                var to = GridToWorld.ToWorldPosition(tile);
+                bool showHop = show && (attacker.Faction == Faction.Player || _fog.IsCurrentlyVisible(tile));
+
+                if (showHop && from != to)
+                {
+                    PlayChainArc(visuals, from, to);
+                    if (visuals.ProjectilePrefab != null)
+                        yield return FlyProjectile(visuals, from, to);
+                }
+
+                _currentImpactTile = tile;
+                _hopOrigin = from;                                  // sparks fly away from the previous point
+                _chainScale = Mathf.Pow(ability.ChainFalloff, i);   // first hit is full power
+                _hits.Clear();
+                _recordingHits = true;
+                ApplyAbilityEffect(attacker, target, ability);
+                _recordingHits = false;
+                _chainScale = 1f;
+                _hopOrigin = null;
+
+                if (showHop && _hitFeedback != null && _hits.Count > 0)
+                {
+                    _hits.RemoveAll(h => !_fog.IsCurrentlyVisible(h.Tile));
+                    var landed = _hits.ToArray();
+                    _hits.Clear();
+                    if (landed.Length > 0)
+                        yield return _hitFeedback.Play(visuals, landed, GridToWorld.ToWorldPosition(attacker.Position), from);
+                }
+
+                from = to;
+            }
+
+            if (show && (visuals.ImpactEffectPrefab != null || visuals.AreaEffectPrefab != null))
+                yield return new WaitForSeconds(GameSettings.CombatSeconds(visuals.ImpactHoldSeconds));
+
+            yield return StartCoroutine(PlayPendingPushes(attacker, ability));
+        }
+
+        // Optional line between two hop points (see ChainArc).
+        private void PlayChainArc(AbilityVisuals v, Vector3 from, Vector3 to)
+        {
+            if (v.ChainArcPrefab == null) return;
+            var go = Instantiate(v.ChainArcPrefab, transform);
+            var arc = go.GetComponent<ChainArc>();
+            if (arc != null) arc.Show(from, to);
+            Destroy(go, v.EffectLifetime);
+        }
+
         private IEnumerable<CombatUnit> ChainCandidates(
     CombatUnit caster, IAbility ability, GridPosition from, ICollection<GridPosition> alreadyHit)
         {
@@ -4293,7 +4469,8 @@ namespace DungeonTower.UI
             return _unitViews.Keys.Where(u => u.IsAlive
                 && !alreadyHit.Contains(u.Position)
                 && (targetsAllies ? u.Faction == caster.Faction : u.Faction != caster.Faction)
-                && u.Position.IsWithinRange(from, ability.Range)
+                && AbilityTargeting.Affects(ability, u.Faction == caster.Faction)
+                && u.Position.IsWithinRange(from, RangeOf(caster, ability))
                 && LineOfSight.HasClearPath(from, u.Position, _sightMap));
         }
 

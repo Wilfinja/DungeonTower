@@ -7,10 +7,10 @@ namespace DungeonTower.Core
     /// caster's position, to know which direction to extend in from.
     /// Ring and Cross are variations on Blast (see AreaOfEffect). Chain
     /// isn't tile geometry at all — it depends on where living units
-    /// currently stand, so it's resolved by BattleController.ExecuteChain
-    /// instead of AreaOfEffect; treated as Single for aiming purposes
-    /// (must click directly on the first target) and as an empty/no-op
-    /// shape by anything that only asks AreaOfEffect for a footprint.
+    /// currently stand, so it's resolved by BattleController.PerformChain
+    /// instead of AreaOfEffect. The player picks each target in turn
+    /// (enemies take the nearest), and it is an empty/no-op shape to
+    /// anything that only asks AreaOfEffect for a footprint.
     /// APPEND-ONLY — serialized by value on every AbilitySO asset.
     /// </summary>
     public enum AttackShape
