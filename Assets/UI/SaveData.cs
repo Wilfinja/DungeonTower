@@ -167,6 +167,8 @@ namespace DungeonTower.UI
         public bool affectsAllies;
         public bool ignoreOwnerFaction;
         public bool consumedAfterTrigger;
+        public bool followsOwner;        // a following aura
+        public List<SaveTile> followOffsets = new List<SaveTile>();   // footprint relative to the owner
         public List<StatusApplication> statuses = new List<StatusApplication>();
     }
 }
