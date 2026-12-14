@@ -26,6 +26,7 @@ namespace DungeonTower.Items
         [SerializeField] private List<ArmorSO> _armor = new List<ArmorSO>();
         [SerializeField] private List<PotionSO> _potions = new List<PotionSO>();
         [SerializeField] private List<ScrollSO> _scrolls = new List<ScrollSO>();
+        [SerializeField, Min(0)] private int _gems;
 
         private readonly Dictionary<IPotion, int> _potionCounts = new Dictionary<IPotion, int>();
         private readonly Dictionary<IScroll, int> _scrollCounts = new Dictionary<IScroll, int>();
@@ -42,6 +43,18 @@ namespace DungeonTower.Items
         public void AddWeapon(WeaponSO weapon) { if (weapon != null) _weapons.Add(weapon); }
 
         public void AddArmor(ArmorSO armor) { if (armor != null) _armor.Add(armor); }
+
+        public int Gems => _gems;
+
+        public void AddGems(int amount) { if (amount > 0) _gems += amount; }
+
+        // Hands over all the gems and leaves the chest with none.
+        public int TakeGems()
+        {
+            int taken = _gems;
+            _gems = 0;
+            return taken;
+        }
 
         public void AddPotion(PotionSO potion, int count = 1)
         {
@@ -86,7 +99,7 @@ namespace DungeonTower.Items
         }
 
         public bool IsEmpty => _weapons.Count == 0 && _armor.Count == 0
-            && _potionCounts.Count == 0 && _scrollCounts.Count == 0;
+            && _potionCounts.Count == 0 && _scrollCounts.Count == 0 && _gems == 0;
 
         public IReadOnlyList<IWeapon> Weapons => _weapons;
         public IReadOnlyList<IArmor> Armors => _armor;

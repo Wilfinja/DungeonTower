@@ -99,6 +99,11 @@ namespace DungeonTower.Items
         [SerializeField, Min(0)] private int _areaRadius;
         [SerializeField, Min(0)] private int _cooldownTurns;
 
+        [Header("Chain")]
+        [Tooltip("Power of each jump relative to the one before. 1 = no falloff, 0.8 = each jump hits for 80% of the previous.")]
+        [SerializeField, Range(0.1f, 1f)] private float _chainFalloff = 1f;
+        public float ChainFalloff => _chainFalloff;
+
         [Header("Cost")]
         [Tooltip("MP spent each time this is used from a weapon or read from a scroll. 0 = free. Potions never charge MP, whatever this says.")]
         [SerializeField, Min(0)] private int _mpCost;

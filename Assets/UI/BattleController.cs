@@ -38,6 +38,7 @@ namespace DungeonTower.UI
         [SerializeField] private GridView _gridView;
         [SerializeField] private UnitView _unitViewPrefab;
         [SerializeField] private AbilityBarView _abilityBar;
+        [SerializeField] private BeltHudView _beltHud;
         [SerializeField] private InventoryPanelView _inventoryPanel;
         [SerializeField] private GameObject _inventoryToggleButton;
         [SerializeField] private CharacterSheetView _characterSheet;
@@ -200,11 +201,22 @@ namespace DungeonTower.UI
         private readonly Dictionary<CombatUnit, GridPosition> _swarmReserved = new Dictionary<CombatUnit, GridPosition>();
         private int _swarmRound;
 
+        private readonly List<GridPosition> _chainPicks = new List<GridPosition>();
+        private float _chainScale = 1f;
+
+        private static bool IsChain(IAbility a) => a != null && a.AreaShape == AttackShape.Chain;
+        private static int ChainLimit(IAbility a) => 1 + a.AreaRadius;
+
         private void Awake()
         {
             _abilityBar.AbilitySelected += OnAbilitySelected;
             _abilityBar.MoveSelected += OnMoveSelected;
             _abilityBar.WaitSelected += OnWaitSelected;
+            if (_beltHud != null)
+            {
+                _beltHud.PotionClicked += OnPotionUseRequested;
+                _beltHud.ScrollClicked += OnScrollUseRequested;
+            }
             _inventoryPanel.WeaponEquipRequested += OnWeaponEquipRequested;
             _inventoryPanel.ArmorEquipRequested += OnArmorEquipRequested;
             _inventoryPanel.PotionUseRequested += OnPotionUseRequested;
@@ -244,6 +256,11 @@ namespace DungeonTower.UI
                 _lootWindow.ScrollTakeRequested -= OnLootScrollTakeRequested;
                 _lootWindow.TakeAllRequested -= OnTakeAllLootRequested;
                 _lootWindow.CloseRequested -= OnLootWindowCloseRequested;
+            }
+            if (_beltHud != null)
+            {
+                _beltHud.PotionClicked -= OnPotionUseRequested;
+                _beltHud.ScrollClicked -= OnScrollUseRequested;
             }
         }
 
@@ -729,6 +746,7 @@ namespace DungeonTower.UI
                 if (_battle.Outcome == BattleOutcome.PlayerDefeat) RunState.Clear();
                 if (_descendButton != null) _descendButton.SetActive(false);
                 _abilityBar.Hide();
+                if (_beltHud != null) _beltHud.Hide();
                 _inventoryPanel.Hide();
                 _inventoryToggleButton.SetActive(false);
                 if (_lootWindow != null) _lootWindow.Hide();
@@ -793,6 +811,7 @@ namespace DungeonTower.UI
             if (_lootToggleButton != null) _lootToggleButton.SetActive(false);
             if (_descendButton != null) _descendButton.SetActive(false);
             _abilityBar.Hide();
+            if (_beltHud != null) _beltHud.Hide();
             UpdatePhaseLabels();
             RunEnemyTurn(unit);
         }
@@ -890,6 +909,22 @@ namespace DungeonTower.UI
                 _abilityBar.Show(unit.WeaponAbilities, unit.GetRemainingCooldown, a => AbilityBlocked(unit, a),
                     a => ItemDescriber.Describe(a, unit.Stats));
             else _abilityBar.ShowMoveOnly();
+
+            RefreshBeltHud();
+        }
+
+        private void RefreshBeltHud()
+        {
+            if (_beltHud == null) return;
+
+            // Same rule the party HUD uses: only show during the hero phase.
+            var unit = _battle != null && _battle.Phase == TurnPhase.Hero ? _battle.CurrentUnit : null;
+            if (unit == null || unit.Faction != Faction.Player)
+            {
+                _beltHud.Hide();
+                return;
+            }
+            _beltHud.Show(unit, true);
         }
 
         // Greyed out on the ability bar: silenced, not enough MP, or not enough actions left.
@@ -1708,8 +1743,8 @@ namespace DungeonTower.UI
             if (AbilityTargeting.IsSelfCast(ability))
                 return new List<GridPosition> { unit.Position };
 
-            if (ability.AreaShape == AttackShape.Single || ability.AreaShape == AttackShape.Chain)
-                return GetSingleTargetTiles(unit, ability);
+            if (ability.AreaShape == AttackShape.Chain) return GetChainTargetTiles(unit, ability);
+            if (ability.AreaShape == AttackShape.Single) return GetSingleTargetTiles(unit, ability);
 
             return GridRange.Within(unit.Position, RangeOf(unit,ability))
                 .Where(InBounds)
@@ -4033,6 +4068,28 @@ namespace DungeonTower.UI
                     if (!m.Unit.IsAlive || !m.Unit.Status.CanMove) m.Stopped = true;
                 }
             }
+        }
+
+        private IEnumerable<CombatUnit> ChainCandidates(
+    CombatUnit caster, IAbility ability, GridPosition from, ICollection<GridPosition> alreadyHit)
+        {
+            bool targetsAllies = AbilityTargeting.TargetsAllies(ability);
+            return _unitViews.Keys.Where(u => u.IsAlive
+                && !alreadyHit.Contains(u.Position)
+                && (targetsAllies ? u.Faction == caster.Faction : u.Faction != caster.Faction)
+                && u.Position.IsWithinRange(from, ability.Range)
+                && LineOfSight.HasClearPath(from, u.Position, _sightMap));
+        }
+
+        private List<GridPosition> GetChainTargetTiles(CombatUnit caster, IAbility ability)
+        {
+            if (_chainPicks.Count == 0)   // first pick: range + LOS from the caster, living units only
+                return GetSingleTargetTiles(caster, ability)
+                    .Where(t => FindLivingUnitAt(t) != null).ToList();
+
+            var last = _chainPicks[_chainPicks.Count - 1];
+            return ChainCandidates(caster, ability, last, _chainPicks)
+                .Select(u => u.Position).ToList();
         }
 
         private void EndTurnNow()

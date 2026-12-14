@@ -199,5 +199,7 @@ namespace DungeonTower.Core
         // tiles without blocking movement (an obscuring cloud); a solid
         // Wall typically wants this ON too, alongside SummonBlocksMovement.
         bool SummonBlocksLineOfSight { get; }
+
+        float ChainFalloff {  get; }
     }
 }
