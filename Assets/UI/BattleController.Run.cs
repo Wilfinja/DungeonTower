@@ -25,11 +25,36 @@ namespace DungeonTower.UI
         [Tooltip("Gems earned for each boss killed.")]
         [SerializeField, Min(0)] private int _gemsPerBossKill = 10;
 
+        [Header("Chest gems (placeholder numbers, tune freely)")]
+        [Tooltip("Chance that a chest's gem roll pays out on floor 1.")]
+        [SerializeField, Range(0f, 1f)] private float _chestGemChance = 0.4f;
+        [Tooltip("Added to that chance for every floor deeper (it stops at 95%).")]
+        [SerializeField, Range(0f, 0.5f)] private float _chestGemChancePerFloor = 0.1f;
+        [SerializeField, Min(1)] private int _minGemsPerRoll = 1;
+        [SerializeField, Min(1)] private int _maxGemsPerRoll = 3;
+        [Tooltip("Every this many floors, chests get one more gem roll.")]
+        [SerializeField, Min(1)] private int _floorsPerExtraGemRoll = 3;
+
         // Gems go straight into the town profile, so they're kept whether the
         // run is won, lost or abandoned.
         private void AwardFloorGems() => ProfileService.AddGems(_gemsPerFloorCleared);
 
         private void AwardBossGems() => ProfileService.AddGems(_gemsPerBossKill);
+
+        // How many gems a chest on this floor holds. Each roll is a chance to
+        // win some gems; deeper floors have both a better chance and more rolls.
+        private int RollChestGems(int floor)
+        {
+            int depth = Mathf.Max(0, floor - 1);
+            int rolls = 1 + depth / _floorsPerExtraGemRoll;
+            float chance = Mathf.Min(0.95f, _chestGemChance + _chestGemChancePerFloor * depth);
+
+            int gems = 0;
+            for (int i = 0; i < rolls; i++)
+                if (_rng.NextDouble() < chance)
+                    gems += _rng.Next(_minGemsPerRoll, _maxGemsPerRoll + 1);
+            return gems;
+        }
 
         // The whole party has fallen: the run is over for good, so its save goes
         // too. The town (gems, unlocks, upgrades) is untouched.

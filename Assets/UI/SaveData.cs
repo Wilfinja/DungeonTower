@@ -76,6 +76,7 @@ namespace DungeonTower.UI
         public List<string> weapons = new List<string>();
         public List<string> armors = new List<string>();
         public List<SaveItemStack> consumables = new List<SaveItemStack>();   // potions and scrolls
+        public int gems;   // only chests use this
     }
 
     [Serializable]
