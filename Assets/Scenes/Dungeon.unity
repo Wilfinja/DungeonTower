@@ -2801,6 +2801,8 @@ MonoBehaviour:
   _chestPrefab: {fileID: 5502734394114668963, guid: 32c6ca6e26901bb46aac9f77e95e2887, type: 3}
   _phaseLabel: {fileID: 0}
   _actionsLabel: {fileID: 0}
+  _explorationActionsPerTurn: 3
+  _regenMpWhileExploring: 0
   _defaultParty:
   - Name: Warrior
     Body: 7
@@ -2863,7 +2865,16 @@ MonoBehaviour:
   _playerVisionRadius: 8
   _currentFloor: 1
   _pathDotPrefab: {fileID: 2858309252764087638, guid: bbb67bfe1beb70545b1a9f072f6de890, type: 3}
-  _pauseMenu: {fileID: 0}
+  _heroTypes: {fileID: 0}
+  _runEnd: {fileID: 0}
+  _gemsPerFloorCleared: 5
+  _gemsPerBossKill: 10
+  _chestGemChance: 0.4
+  _chestGemChancePerFloor: 0.1
+  _minGemsPerRoll: 1
+  _maxGemsPerRoll: 3
+  _floorsPerExtraGemRoll: 3
+  _pauseMenu: {fileID: 737719215}
   _starterKit: {fileID: 0}
 --- !u!4 &209310943
 Transform:
@@ -12969,7 +12980,7 @@ MonoBehaviour:
   _abandonButton: {fileID: 1631764550}
   _quitDesktopButton: {fileID: 1528108358}
   _statusLabel: {fileID: 1367914349}
-  _titleSceneName: Title
+  _townSceneName: Town
 --- !u!1 &742851504
 GameObject:
   m_ObjectHideFlags: 0
