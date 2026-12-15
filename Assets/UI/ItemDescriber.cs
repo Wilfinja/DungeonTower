@@ -301,8 +301,10 @@ namespace DungeonTower.UI
                 case AttackShape.Cone: return $"Area: cone, size {r}";
                 case AttackShape.Sweep: return $"Area: sweep, reach {r} each side";
                 case AttackShape.Chain:
-                    return $"Chain: hits the target, then jumps up to {r} more time{(r == 1 ? "" : "s")} "
-                         + $"(up to {ability.Range} tiles each)";
+                    string falloff = ability.ChainFalloff < 1f
+                        ? $", {Mathf.RoundToInt(ability.ChainFalloff * 100)}% power per jump" : "";
+                    return $"Chain: pick a target, then up to {r} more, each within "
+                         + $"{ability.Range} tile{(ability.Range == 1 ? "" : "s")} of the last{falloff}";
                 default: return "Area";
             }
         }
