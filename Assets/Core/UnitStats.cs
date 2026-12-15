@@ -135,9 +135,19 @@ namespace DungeonTower.Core
             return false;
         }
 
+        // Weapon-group damage earned in the town (the Blacksmith). Set once when the
+        // hero is built, so combat code never has to know the town exists.
+        private readonly Dictionary<WeaponId, float> _townWeaponBonus = new Dictionary<WeaponId, float>();
+
+        public void SetTownWeaponBonus(WeaponId group, float bonus)
+        {
+            _townWeaponBonus[group] = bonus;
+        }
+
         public float PassiveDamageWith(WeaponId group)
         {
             float total = 0f;
+            if (_townWeaponBonus.TryGetValue(group, out var town)) total += town;
             var list = EquippedArmor?.Passives;
             if (list != null)
                 foreach (var p in list)

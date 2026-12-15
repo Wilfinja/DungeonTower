@@ -401,6 +401,7 @@ namespace DungeonTower.UI
             hero.SetHand(HandSlot.Main, catalog.Weapon(saved.mainHand));
             hero.SetHand(HandSlot.Off, catalog.Weapon(saved.offHand));
             stats.RestoreArmor(catalog.Armor(saved.armor));
+            TownUpgrades.ApplyTo(hero);   // Blacksmith bonuses; see TownUpgrades
             return hero;
         }
 
