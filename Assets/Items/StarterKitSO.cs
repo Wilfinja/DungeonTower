@@ -14,8 +14,10 @@ namespace DungeonTower.Items
     [CreateAssetMenu(menuName = "Dungeon Tower/Starter Kit", fileName = "StarterKit")]
     public sealed class StarterKitSO : ScriptableObject
     {
-        [Serializable] public sealed class WeaponEntry { public WeaponSO Item; [Min(0)] public int Cost = 1; }
-        [Serializable] public sealed class ArmorEntry { public ArmorSO Item; [Min(0)] public int Cost = 1; }
+        // Cost = gear points a hero spends to start with it. GemCost = gems to unlock it at the
+        // blacksmith (0 = available from the start). Gear a hero type starts with is always unlocked.
+        [Serializable] public sealed class WeaponEntry { public WeaponSO Item; [Min(0)] public int Cost = 1; [Min(0)] public int GemCost = 15; }
+        [Serializable] public sealed class ArmorEntry { public ArmorSO Item; [Min(0)] public int Cost = 1; [Min(0)] public int GemCost = 15; }
         [Serializable] public sealed class PotionEntry { public PotionSO Item; [Min(0)] public int Cost = 1; }
         [Serializable] public sealed class ScrollEntry { public ScrollSO Item; [Min(0)] public int Cost = 1; }
 
@@ -32,5 +34,17 @@ namespace DungeonTower.Items
         public IReadOnlyList<ArmorEntry> Armors => _armors;
         public IReadOnlyList<PotionEntry> Potions => _potions;
         public IReadOnlyList<ScrollEntry> Scrolls => _scrolls;
+
+        public WeaponEntry FindWeapon(WeaponSO weapon)
+        {
+            foreach (var entry in _weapons) if (entry.Item == weapon) return entry;
+            return null;
+        }
+
+        public ArmorEntry FindArmor(ArmorSO armor)
+        {
+            foreach (var entry in _armors) if (entry.Item == armor) return entry;
+            return null;
+        }
     }
 }
