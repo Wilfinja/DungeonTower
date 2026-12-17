@@ -1,6 +1,7 @@
 using DungeonTower.Combat;
 using DungeonTower.Core;
 using System;
+using TMPro;
 using UnityEngine;
 
 namespace DungeonTower.UI
@@ -9,6 +10,8 @@ namespace DungeonTower.UI
     {
         [SerializeField] private Transform _slotContainer;
         [SerializeField] private InventorySlotView _slotPrefab;
+        [Tooltip("Optional. Shows the potion effect that's active on the hero, and how many rounds are left.")]
+        [SerializeField] private TextMeshProUGUI _activeEffectLabel;
 
         public event Action<IPotion> PotionClicked;
         public event Action<IScroll> ScrollClicked;
@@ -33,6 +36,11 @@ namespace DungeonTower.UI
             }
 
             _pool.End();
+
+            if (_activeEffectLabel != null)
+                _activeEffectLabel.text = unit.ActivePotion != null
+                    ? $"Active: {unit.ActivePotion.Name} ({unit.ActivePotionRoundsLeft} rounds left)"
+                    : string.Empty;
         }
 
         public void Hide()
