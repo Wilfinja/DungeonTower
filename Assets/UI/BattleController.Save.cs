@@ -195,6 +195,8 @@ namespace DungeonTower.UI
                 alerted = unit.IsAlerted,
 
                 isOwnersTurn = unit.Status.IsOwnersTurn,
+                activePotion = unit.ActivePotion != null ? catalog.NameOf(unit.ActivePotion) : string.Empty,
+                activePotionRounds = unit.ActivePotionRoundsLeft,
 
                 baseActions = actions.BaseActionsPerPhase,
                 actionCarry = actions.Carry,
@@ -443,7 +445,21 @@ namespace DungeonTower.UI
             {
                 var stack = saved.belt[slot];
                 var item = catalog.Consumable(stack);
-                unit.Belt.SetSlot(slot, item, item != null ? stack.count : 0);
+                unit.Belt.SetSlot(slot, item, item != null ? 1 : 0);
+
+                // Belts hold one item now; extras from an older save go to the inventory.
+                for (int extra = 1; item != null && extra < stack.count; extra++)
+                {
+                    if (item is IPotion extraPotion) _inventory.AddPotion(extraPotion);
+                    else if (item is IScroll extraScroll) _inventory.AddScroll(extraScroll);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(saved.activePotion))
+            {
+                // Its bonus and statuses were restored above; this just reconnects them to the potion.
+                var potion = catalog.Potion(saved.activePotion);
+                if (potion != null) unit.RestorePotionEffect(potion, saved.activePotionRounds);
             }
 
             foreach (var sighting in saved.memory)

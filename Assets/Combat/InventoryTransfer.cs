@@ -85,10 +85,10 @@ namespace DungeonTower.Combat
 
             int moving = Math.Min(Math.Max(amount, 1), source.Count);
 
-            bool sameItemStack = !target.IsEmpty
-                && ReferenceEquals(source.Item, target.Item)
-                && source.Item is IConsumable
-                && CanStack(from) && CanStack(to);
+            // A belt slot holds exactly one item, so only one item moves onto it at a time.
+            if (to.Zone == SlotZone.Belt) moving = 1;
+
+            bool sameItemStack = CanMerge(from, to, source, target);
 
             if (sameItemStack)
             {
@@ -103,7 +103,9 @@ namespace DungeonTower.Combat
                 // the target is occupied by something else.
                 if (!target.IsEmpty)
                 {
-                    reason = "Can't split part of a stack onto an occupied slot.";
+                    reason = to.Zone == SlotZone.Belt
+                        ? "A belt slot holds one item - empty it first."
+                        : "Can't split part of a stack onto an occupied slot.";
                     return MoveOutcome.Rejected;
                 }
                 var moved = new ItemStack(source.Item, moving);
@@ -148,11 +150,14 @@ namespace DungeonTower.Combat
             if (!TryRead(stash, party, from, out var source) || source.IsEmpty) return false;
             if (!TryRead(stash, party, to, out var target)) return false;
 
-            bool sameItemStack = !target.IsEmpty
-                && ReferenceEquals(source.Item, target.Item)
-                && source.Item is IConsumable
-                && CanStack(from) && CanStack(to);
-            if (sameItemStack) return true;
+            // Onto a belt slot only one item goes, and only if the slot is empty.
+            if (to.Zone == SlotZone.Belt && source.Count > 1)
+            {
+                if (!target.IsEmpty) return false;
+                source = new ItemStack(source.Item, 1);
+            }
+
+            if (CanMerge(from, to, source, target)) return true;
 
             if (target.IsEmpty) return Accepts(party, to, source);
 
@@ -172,7 +177,14 @@ namespace DungeonTower.Combat
 
         private static HandSlot HandOf(SlotZone zone) => zone == SlotZone.OffHand ? HandSlot.Off : HandSlot.Main;
 
-        private static bool CanStack(SlotRef slot) => slot.Zone == SlotZone.Stash || slot.Zone == SlotZone.Belt;
+        // Two copies of the same potion/scroll combine only in the stash: stacks live there, and a
+        // belt item dropped onto a matching stash stack just rejoins it.
+        private static bool CanMerge(SlotRef from, SlotRef to, ItemStack source, ItemStack target)
+            => !target.IsEmpty
+               && ReferenceEquals(source.Item, target.Item)
+               && source.Item is IConsumable
+               && to.Zone == SlotZone.Stash
+               && (from.Zone == SlotZone.Stash || from.Zone == SlotZone.Belt);
 
         private static bool TryRead(PartyInventory stash, IReadOnlyList<CombatUnit> party, SlotRef slot, out ItemStack content)
         {
@@ -264,7 +276,7 @@ namespace DungeonTower.Combat
                 case SlotZone.Armor:
                     return content.Item is IArmor armor && armor.CanEquip(party[slot.Owner].Stats.Current);
                 case SlotZone.Belt:
-                    return content.Item is IConsumable;
+                    return content.Item is IConsumable && content.Count == 1;   // belts never hold stacks
                 default:
                     return false;
             }
@@ -289,7 +301,9 @@ namespace DungeonTower.Combat
                         ? $"{owner} cannot equip {name} — stat requirement not met"
                         : $"{name} isn't armor.";
                 case SlotZone.Belt:
-                    return $"{name} can't go on a belt.";
+                    return content.Item is IConsumable
+                        ? "A belt slot holds only one item."
+                        : $"{name} can't go on a belt.";
                 default:
                     return "That move isn't allowed.";
             }

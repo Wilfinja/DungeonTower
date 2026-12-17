@@ -16,5 +16,9 @@ namespace DungeonTower.Core
         PotionId Group { get; }
 
         IAbility Ability { get; }
+
+        // How many rounds a lasting effect (a Buff bonus or statuses) stays on the
+        // drinker. Instant potions (just healing or cleansing) ignore it.
+        int EffectRounds { get; }
     }
 }

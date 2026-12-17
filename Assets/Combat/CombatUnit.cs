@@ -126,6 +126,68 @@ namespace DungeonTower.Combat
             }
         }
 
+        // ---- Potion effect --------------------------------------------------
+        // A unit can only have ONE lasting potion effect at a time (a Buff bonus and/or
+        // statuses). Drinking another lasting potion replaces it. Potions that only heal
+        // or cleanse are instant and never tracked here.
+
+        public IPotion ActivePotion { get; private set; }
+        public int ActivePotionRoundsLeft { get; private set; }
+
+        public static bool HasLastingEffect(IPotion potion)
+        {
+            var ability = potion != null ? potion.Ability : null;
+            if (ability == null) return false;
+            return ability.EffectKind == EffectKind.Buff
+                || (ability.Statuses != null && ability.Statuses.Count > 0);
+        }
+
+        public void StartPotionEffect(IPotion potion)
+        {
+            ActivePotion = potion;
+            ActivePotionRoundsLeft = Math.Max(1, potion.EffectRounds);
+        }
+
+        // For loading a save: the bonus and statuses are restored on their own, so this
+        // only remembers which potion they belong to and how long is left.
+        public void RestorePotionEffect(IPotion potion, int roundsLeft)
+        {
+            ActivePotion = potion;
+            ActivePotionRoundsLeft = Math.Max(1, roundsLeft);
+        }
+
+        // Ends the current potion effect early or on time: takes back its Buff bonus
+        // and removes any statuses it gave.
+        public void EndPotionEffect()
+        {
+            if (ActivePotion == null) return;
+
+            var ability = ActivePotion.Ability;
+            if (ability != null)
+            {
+                if (ability.EffectKind == EffectKind.Buff)
+                {
+                    Stats.RemoveBonus(ability.Bonus);
+                    ClampVitals();   // a max HP/MP bonus may have just left
+                }
+                if (ability.Statuses != null)
+                    foreach (var application in ability.Statuses) Status.Remove(application.Id);
+            }
+
+            ActivePotion = null;
+            ActivePotionRoundsLeft = 0;
+        }
+
+        // Counts the effect down by one round. True if it just ran out.
+        public bool TickPotionEffect()
+        {
+            if (ActivePotion == null) return false;
+            ActivePotionRoundsLeft--;
+            if (ActivePotionRoundsLeft > 0) return false;
+            EndPotionEffect();
+            return true;
+        }
+
         public CombatUnit(string displayName, Faction faction, UnitStats stats, GridPosition startPosition,
     int detectionRadius = 5, int alertRadius = 4,
     EnemyTargetingStrategy targetingStrategy = EnemyTargetingStrategy.Nearest,
