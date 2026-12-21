@@ -48,6 +48,9 @@ namespace DungeonTower.UI
             get { EnsureLoaded(); return _party; }
         }
 
+        /// <summary>The list of hero types this tavern shows (the blacksmith reads it too).</summary>
+        public HeroTypeRegistrySO Registry => _registry;
+
         public bool PartyReady
         {
             get { EnsureLoaded(); return _party.Count == PartySize; }

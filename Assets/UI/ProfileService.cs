@@ -92,6 +92,39 @@ namespace DungeonTower.UI
             Save();
         }
 
+        // ---- Loadouts -------------------------------------------------------
+
+        /// <summary>The saved starting gear for a hero type, or null if it was never customised.</summary>
+        public static HeroLoadout GetLoadout(string typeId)
+        {
+            if (Data.loadouts == null) Data.loadouts = new System.Collections.Generic.List<HeroLoadout>();
+            foreach (var loadout in Data.loadouts)
+                if (loadout.typeId == typeId) return loadout;
+            return null;
+        }
+
+        public static void SetLoadout(string typeId, string weapon, string offHand, string armor)
+        {
+            var existing = GetLoadout(typeId);
+            if (existing == null)
+            {
+                existing = new HeroLoadout { typeId = typeId };
+                Data.loadouts.Add(existing);
+            }
+            existing.weapon = weapon ?? string.Empty;
+            existing.offHand = offHand ?? string.Empty;
+            existing.armor = armor ?? string.Empty;
+            Save();
+        }
+
+        /// <summary>Goes back to the gear on the hero type's own asset.</summary>
+        public static void ClearLoadout(string typeId)
+        {
+            if (Data.loadouts == null) return;
+            Data.loadouts.RemoveAll(l => l.typeId == typeId);
+            Save();
+        }
+
         // ---- File -----------------------------------------------------------
 
         public static bool Save()

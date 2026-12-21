@@ -20,12 +20,15 @@ namespace DungeonTower.Items
         [SerializeField] private PrimaryStat _requiredStat;
         [SerializeField, Min(0)] private int _requiredStatValue;
         [SerializeField] private AbilitySO _ability;
+        [Tooltip("How many rounds a lasting effect (a Buff bonus or statuses) stays on the drinker. Only one potion effect can be active at a time, so drinking another replaces it. Ignored for instant potions (healing or cleansing only).")]
+        [SerializeField, Min(1)] private int _effectRounds = 10;
 
         public string Name => _potionName;
         public PotionId Group => _group;
         public PrimaryStat RequiredStat => _requiredStat;
         public int RequiredStatValue => _requiredStatValue;
         public IAbility Ability => _ability;
+        public int EffectRounds => _effectRounds;
 
         public bool CanUse(StatBlock stats) => RequiredStatValue <= 0 || stats.Get(RequiredStat) >= RequiredStatValue;
     }

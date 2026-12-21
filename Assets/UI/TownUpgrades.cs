@@ -18,6 +18,16 @@ namespace DungeonTower.UI
         public static int WeaponLevel(WeaponId group)
             => ProfileService.GetUpgradeLevel(WeaponKey(group));
 
+        // Gear budget: every level adds BudgetPerLevel points to the points a hero
+        // can spend on starting gear at the blacksmith.
+        public const string BudgetKey = "gearBudget";
+        public const int BudgetPerLevel = 2;
+
+        public static int BudgetLevel => ProfileService.GetUpgradeLevel(BudgetKey);
+
+        // A piece of gear is unlocked once this has any level. Takes the asset's name.
+        public static string GearKey(UnityEngine.Object gear) => "gear:" + gear.name;
+
         // +1 damage per level. To make it +2 per level, change it here only.
         public static float WeaponDamageBonus(WeaponId group) => WeaponLevel(group);
 
