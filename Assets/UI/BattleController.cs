@@ -584,6 +584,7 @@ namespace DungeonTower.UI
 
             hero.RestoreToFull();
             LoadBeltFromLists(hero.Belt, setup.BeltPotions, setup.BeltScrolls);
+            TownUpgrades.ApplyTo(hero);   // Blacksmith bonuses; see TownUpgrades
             return hero;
         }
 
