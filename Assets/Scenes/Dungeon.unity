@@ -2865,7 +2865,7 @@ MonoBehaviour:
   _playerVisionRadius: 8
   _currentFloor: 1
   _pathDotPrefab: {fileID: 2858309252764087638, guid: bbb67bfe1beb70545b1a9f072f6de890, type: 3}
-  _heroTypes: {fileID: 0}
+  _heroTypes: {fileID: 11400000, guid: e6cfddd8d46ce9340b58646ca41ff5d2, type: 2}
   _runEnd: {fileID: 0}
   _gemsPerFloorCleared: 5
   _gemsPerBossKill: 10

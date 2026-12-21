@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab06948c88695a44a894fadf9f4f4236, type: 3}
+  m_Name: 01 Hero Registry
+  m_EditorClassIdentifier: DungeonTower.Items::DungeonTower.Items.HeroTypeRegistrySO
+  _types:
+  - {fileID: 11400000, guid: 349ce3827de94bb45aecbc9b26568c07, type: 2}
+  - {fileID: 11400000, guid: 93564da4ec44c794da1867a63df119b5, type: 2}
+  - {fileID: 11400000, guid: f3a44e8b7021a934f908c3bb7159a527, type: 2}
+  - {fileID: 11400000, guid: 10fb644970d314740bbf8ae95294e3b7, type: 2}

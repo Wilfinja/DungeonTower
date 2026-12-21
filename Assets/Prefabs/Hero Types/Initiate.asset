@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17caf7a93df92c148a2e40abc28f58ed, type: 3}
+  m_Name: Initiate
+  m_EditorClassIdentifier: DungeonTower.Items::DungeonTower.Items.HeroTypeSO
+  _displayName: Initiate
+  _description: Applies conditions both harmful and helpful.
+  _body: 3
+  _mind: 3
+  _spirit: 6
+  _startsUnlocked: 1
+  _gemCost: 0
+  _weapon: {fileID: 11400000, guid: 7f16a109a66a70d4fb716863ea241054, type: 2}
+  _offHand: {fileID: 0}
+  _armor: {fileID: 11400000, guid: 31cdcfe4e9017bb45b8cc06fdadce139, type: 2}
+  _beltPotions:
+  - {fileID: 11400000, guid: fc38316a7c7a8754ea6e66665325384b, type: 2}
+  _beltScrolls: []

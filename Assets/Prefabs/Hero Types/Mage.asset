@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17caf7a93df92c148a2e40abc28f58ed, type: 3}
+  m_Name: Mage
+  m_EditorClassIdentifier: DungeonTower.Items::DungeonTower.Items.HeroTypeSO
+  _displayName: Mage
+  _description: Adept well enough in the magical arts for devistating attacks and
+    magical abilities.
+  _body: 3
+  _mind: 6
+  _spirit: 3
+  _startsUnlocked: 1
+  _gemCost: 0
+  _weapon: {fileID: 11400000, guid: d639648c77ea2824fa8acee945f25d80, type: 2}
+  _offHand: {fileID: 0}
+  _armor: {fileID: 11400000, guid: 80e3cb5c45a22444297c7d637f013901, type: 2}
+  _beltPotions: []
+  _beltScrolls: []
