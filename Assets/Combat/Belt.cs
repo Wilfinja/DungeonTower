@@ -30,7 +30,12 @@ namespace DungeonTower.Combat
 
         public bool IsSlotEmpty(int slot) => GetItem(slot) == null || GetCount(slot) <= 0;
 
-        // Loads an item+count into a slot, replacing whatever was there.
+        // A belt slot holds ONE item, never a stack (stacks live in the party
+        // inventory). The count is still stored so old saves and callers keep
+        // working, but anything above 1 is ignored here; whoever has extras
+        // must put them back in the inventory themselves.
+        //
+        // Loads an item into a slot, replacing whatever was there.
         // The caller is responsible for returning any bumped item back
         // to the shared PartyInventory first — this doesn't know about
         // PartyInventory at all, on purpose, so Belt has no dependency
@@ -40,7 +45,7 @@ namespace DungeonTower.Combat
             if (!InRange(slot)) return;
             bool hasItem = item != null && count > 0;
             _items[slot] = hasItem ? item : null;
-            _counts[slot] = hasItem ? count : 0;
+            _counts[slot] = hasItem ? 1 : 0;
         }
 
         public void ClearSlot(int slot) => SetSlot(slot, null, 0);

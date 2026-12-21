@@ -268,6 +268,9 @@ namespace DungeonTower.Core
 
         public void AddBonus(DerivedStatBonus bonus) => _consumableBonus += bonus;
 
+        // Takes a consumable bonus back off (a potion's effect running out).
+        public void RemoveBonus(DerivedStatBonus bonus) => _consumableBonus -= bonus;
+
         public void SetTemporaryBonus(DerivedStatBonus bonus) => _temporaryBonus = bonus;
 
         // ---- Save/load only ------------------------------------------------

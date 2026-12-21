@@ -110,6 +110,10 @@ namespace DungeonTower.UI
         public List<SaveStatus> statuses = new List<SaveStatus>();
         public bool isOwnersTurn;
 
+        // The lasting potion effect on this unit, if any (the potion's asset name and rounds left).
+        public string activePotion;
+        public int activePotionRounds;
+
         public int baseActions;
         public int actionCarry;
         public int actionsRemaining;

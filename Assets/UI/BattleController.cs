@@ -94,7 +94,7 @@ namespace DungeonTower.UI
             [Tooltip("Optional: shield, focus, or a second one-handed weapon.")]
             public WeaponSO OffHand;
             public ArmorSO Armor;
-            [Tooltip("Fills belt slots in order; repeat an asset to stack it (see LoadBeltFromLists).")]
+            [Tooltip("Fills belt slots in order, one item per slot (belts hold no stacks). Anything past the last slot goes to the inventory (see LoadBeltFromLists).")]
             public List<PotionSO> BeltPotions = new List<PotionSO>();
             public List<ScrollSO> BeltScrolls = new List<ScrollSO>();
 
@@ -473,18 +473,29 @@ namespace DungeonTower.UI
         // fills one slot with a count of 2, rather than using two
         // slots). Potions fill slots first, then scrolls; anything past
         // the belt's slot count is silently dropped.
-        private static void LoadBeltFromLists(Belt belt, IEnumerable<IPotion> potions, IEnumerable<IScroll> scrolls)
+        // One item per belt slot, potions first, then scrolls. A belt never holds a
+        // stack, so a kit that lists a potion twice uses two slots, and anything that
+        // doesn't fit goes to the party inventory instead of being lost.
+        private void LoadBeltFromLists(Belt belt, IEnumerable<IPotion> potions, IEnumerable<IScroll> scrolls)
         {
             int slot = 0;
-            foreach (var group in potions.GroupBy(p => p))
+            foreach (var potion in potions)
             {
-                if (slot >= belt.SlotCount) return;
-                belt.SetSlot(slot++, group.Key, group.Count());
+                if (slot < belt.SlotCount) belt.SetSlot(slot++, potion, 1);
+                else
+                {
+                    _inventory.AddPotion(potion);
+                    Debug.Log($"No belt room for {potion.Name}; it went to the inventory.");
+                }
             }
-            foreach (var group in scrolls.GroupBy(s => s))
+            foreach (var scroll in scrolls)
             {
-                if (slot >= belt.SlotCount) return;
-                belt.SetSlot(slot++, group.Key, group.Count());
+                if (slot < belt.SlotCount) belt.SetSlot(slot++, scroll, 1);
+                else
+                {
+                    _inventory.AddScroll(scroll);
+                    Debug.Log($"No belt room for {scroll.Name}; it went to the inventory.");
+                }
             }
         }
 
@@ -865,6 +876,7 @@ namespace DungeonTower.UI
             foreach (var hero in _partyMembers.Where(h => h.IsAlive).ToList())
             {
                 hero.TickCooldowns();
+                TickPotionEffect(hero);
                 if (IsInCombat())
                 {
                     int regenMp = hero.RegenMp();
@@ -1397,6 +1409,14 @@ namespace DungeonTower.UI
         // Deliberately NOT included: the end-of-turn damage aura passive
         // (it would hurt idle enemies without waking them up) and, unless
         // the toggle is on, Spirit MP regen.
+        // Counts a unit's potion effect down by a round, and says so when it wears off.
+        private void TickPotionEffect(CombatUnit unit)
+        {
+            if (unit.ActivePotion == null) return;
+            string name = unit.ActivePotion.Name;
+            if (unit.TickPotionEffect()) Debug.Log($"{unit.DisplayName}'s {name} wears off.");
+        }
+
         private void TickExplorationTurn()
         {
             Debug.Log("Exploring — a turn passes.");
@@ -1411,6 +1431,7 @@ namespace DungeonTower.UI
                 bool wasOwnersTurn = unit.Status.IsOwnersTurn;
 
                 unit.TickCooldowns();
+                TickPotionEffect(unit);
                 if (_regenMpWhileExploring)
                 {
                     int regenMp = unit.RegenMp();
@@ -1735,6 +1756,15 @@ namespace DungeonTower.UI
             var ability = potion.Ability;
             if (ability == null) return;
 
+            // Only one lasting potion effect at a time: a new one replaces the old one.
+            // Instant potions (heal/cleanse only) skip all of this and never replace anything.
+            bool lasting = CombatUnit.HasLastingEffect(potion);
+            if (lasting && unit.ActivePotion != null)
+            {
+                Debug.Log($"{potion.Name} replaces {unit.ActivePotion.Name} on {unit.DisplayName}.");
+                unit.EndPotionEffect();
+            }
+
             unit.TriggerCooldown(ability);
 
             switch (ability.EffectKind)
@@ -1758,6 +1788,7 @@ namespace DungeonTower.UI
                     break;
             }
             ApplyAbilityStatuses(unit, unit, ability);
+            if (lasting) unit.StartPotionEffect(potion);
             _unitViews[unit].Refresh();
             Debug.Log($"{unit.DisplayName} uses {potion.Name}.");
         }
@@ -1976,6 +2007,14 @@ namespace DungeonTower.UI
 
             if (IsInCombat())
             {
+                // The belt is what you carry into a fight; it can't be reloaded mid-combat.
+                if (from.Zone == SlotZone.Belt || to.Zone == SlotZone.Belt)
+                {
+                    Debug.Log("Belts can't be changed during combat.");
+                    _inventoryPanel.Refresh();
+                    return;
+                }
+
                 int currentIndex = _partyMembers.IndexOf(current);
                 if ((from.BelongsToUnit && from.Owner != currentIndex)
                     || (to.BelongsToUnit && to.Owner != currentIndex))

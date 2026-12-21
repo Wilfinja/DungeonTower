@@ -361,7 +361,8 @@ namespace DungeonTower.UI
             {
                 Ref = SlotRef.BeltOf(memberIndex, beltSlot),
                 Placeholder = "Belt",
-                Draggable = editable && item != null,
+                // Belts can't be rearranged once combat starts, but their items can still be used.
+                Draggable = editable && !_inCombat && item != null,
                 Locked = !editable
             };
             if (item == null) return data;
