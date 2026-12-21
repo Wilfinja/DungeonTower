@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DungeonTower.Core;
+using DungeonTower.Items;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -37,6 +38,10 @@ namespace DungeonTower.UI
 
         [Header("Tavern (needed to start a run)")]
         [SerializeField] private TavernView _tavern;
+
+        [Header("Blacksmith")]
+        [Tooltip("The gear list and base budget. Heroes start with the loadout picked at the blacksmith. Leave empty to use each hero type's own gear.")]
+        [SerializeField] private StarterKitSO _starterKit;
 
         [Header("Run")]
         [SerializeField] private Button _descendButton;
@@ -130,6 +135,7 @@ namespace DungeonTower.UI
             foreach (var type in _tavern.Party)
             {
                 var setup = type.ToSetup();
+                Loadouts.Apply(setup, type, _starterKit, _tavern.Registry);
                 seen.TryGetValue(setup.Name, out var count);
                 seen[setup.Name] = count + 1;
                 if (count > 0) setup.Name += " " + (count + 1);

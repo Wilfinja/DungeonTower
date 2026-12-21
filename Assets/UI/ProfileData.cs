@@ -28,6 +28,20 @@ namespace DungeonTower.UI
         // arcanist. A key with no entry is level 0. Keeping them as plain
         // key/level pairs means adding an upgrade never changes this file's layout.
         public List<UpgradeLevel> upgrades = new List<UpgradeLevel>();
+
+        // Starting gear picked at the blacksmith. A hero type with no entry here
+        // just uses the gear on its own asset.
+        public List<HeroLoadout> loadouts = new List<HeroLoadout>();
+    }
+
+    /// <summary>One hero type's chosen starting gear, by asset name. An empty name means an empty slot.</summary>
+    [Serializable]
+    public sealed class HeroLoadout
+    {
+        public string typeId;
+        public string weapon;
+        public string offHand;
+        public string armor;
     }
 
     [Serializable]
