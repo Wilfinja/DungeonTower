@@ -15,6 +15,8 @@ namespace DungeonTower.UI
     ///   Loadouts  - pick each hero type's starting weapons and armor, within the budget.
     /// Put this on the panel; it refreshes itself whenever the panel is shown.
     /// The tab buttons are optional: without them only the Weapons tab shows.
+    /// The Loadouts tab doesn't use the row list; it shows three columns instead
+    /// (Main Hand, Off Hand, Armor), each with its equipped slot and a scrolling list.
     /// </summary>
     public sealed class BlacksmithView : MonoBehaviour
     {
@@ -32,6 +34,22 @@ namespace DungeonTower.UI
         [SerializeField] private Button _weaponsTab;
         [SerializeField] private Button _armoryTab;
         [SerializeField] private Button _loadoutsTab;
+
+        [Header("Loadouts tab (needed for the Loadouts tab)")]
+        [Tooltip("The Scroll View that holds the row container. Hidden on the Loadouts tab.")]
+        [SerializeField] private GameObject _listRoot;
+        [Tooltip("Everything on the Loadouts tab. Only shown on that tab.")]
+        [SerializeField] private GameObject _loadoutPanel;
+        [Tooltip("One button per unlocked hero type is created here (a Horizontal Layout Group works well).")]
+        [SerializeField] private Transform _heroButtonContainer;
+        [Tooltip("A Button with a TextMeshPro label somewhere inside it.")]
+        [SerializeField] private Button _heroButtonPrefab;
+        [Tooltip("Hero name, stats and points used.")]
+        [SerializeField] private TextMeshProUGUI _loadoutTitleLabel;
+        [SerializeField] private Button _resetButton;
+        [SerializeField] private LoadoutColumnView _mainColumn;
+        [SerializeField] private LoadoutColumnView _offColumn;
+        [SerializeField] private LoadoutColumnView _armorColumn;
 
         [Header("Gear (needed for the Armory and Loadouts tabs)")]
         [Tooltip("The list of gear for sale, its point costs and the base budget.")]
@@ -58,14 +76,14 @@ namespace DungeonTower.UI
         [SerializeField, Min(0)] private int _budgetCostPerLevel = 15;
 
         private Tab _tab = Tab.Weapons;
-        private HeroTypeSO _editing;          // the hero type open on the Loadouts tab, if any
-        private Slot _editSlot = Slot.Main;
+        private HeroTypeSO _editing;          // the hero type shown on the Loadouts tab
 
         private void Awake()
         {
             Wire(_weaponsTab, Tab.Weapons);
             Wire(_armoryTab, Tab.Armory);
             Wire(_loadoutsTab, Tab.Loadouts);
+            if (_resetButton != null) _resetButton.onClick.AddListener(ResetLoadout);
         }
 
         private void Wire(Button button, Tab tab)
@@ -75,7 +93,6 @@ namespace DungeonTower.UI
 
         private void OnEnable()
         {
-            _editing = null;
             Say(string.Empty);
             Refresh();
         }
@@ -83,7 +100,6 @@ namespace DungeonTower.UI
         private void ShowTab(Tab tab)
         {
             _tab = tab;
-            _editing = null;
             Say(string.Empty);
             Refresh();
         }
@@ -96,6 +112,11 @@ namespace DungeonTower.UI
             if (_armoryTab != null) _armoryTab.interactable = _tab != Tab.Armory;
             if (_loadoutsTab != null) _loadoutsTab.interactable = _tab != Tab.Loadouts;
 
+            bool loadouts = _tab == Tab.Loadouts;
+            if (_listRoot != null) _listRoot.SetActive(!loadouts);
+            if (_loadoutPanel != null) _loadoutPanel.SetActive(loadouts);
+            if (loadouts) { RefreshLoadouts(); return; }
+
             if (_rowContainer == null || _rowPrefab == null) return;
             for (int i = _rowContainer.childCount - 1; i >= 0; i--)
                 Destroy(_rowContainer.GetChild(i).gameObject);
@@ -104,7 +125,6 @@ namespace DungeonTower.UI
             {
                 case Tab.Weapons: BuildWeaponRows(); break;
                 case Tab.Armory: BuildArmoryRows(); break;
-                case Tab.Loadouts: BuildLoadoutRows(); break;
             }
         }
 
@@ -214,7 +234,9 @@ namespace DungeonTower.UI
 
         // ---- Loadouts tab -----------------------------------------------------------
 
-        private void BuildLoadoutRows()
+        // ---- Loadouts tab: three columns --------------------------------------------
+
+        private void RefreshLoadouts()
         {
             if (_starterKit == null || _heroTypes == null)
             {
@@ -222,77 +244,103 @@ namespace DungeonTower.UI
                 return;
             }
 
-            if (_editing == null) BuildHeroList();
-            else BuildGearEditor(_editing);
+            var types = _heroTypes.Types.Where(t => t != null && ProfileService.IsUnlocked(t)).ToList();
+            if (_editing == null || !types.Contains(_editing)) _editing = types.FirstOrDefault();
+
+            BuildHeroButtons(types);
+
+            if (_editing == null)
+            {
+                if (_loadoutTitleLabel != null) _loadoutTitleLabel.text = "No heroes unlocked yet.";
+                if (_resetButton != null) _resetButton.interactable = false;
+                foreach (var column in new[] { _mainColumn, _offColumn, _armorColumn })
+                    if (column != null) { column.ClearList(); column.SetSlot("", "", "", null); }
+                return;
+            }
+
+            var type = _editing;
+            var current = Loadouts.Resolve(_starterKit, _heroTypes, type);
+            var stats = type.Stats;
+
+            if (_loadoutTitleLabel != null)
+                _loadoutTitleLabel.text = $"{type.DisplayName}   Body {stats.Body}  Mind {stats.Mind}  Spirit {stats.Spirit}   " +
+                                          $"{Loadouts.Points(_starterKit, current)}/{Loadouts.Budget(_starterKit)} pts";
+            if (_resetButton != null) _resetButton.interactable = ProfileService.GetLoadout(type.Id) != null;
+
+            bool twoHanded = current.Main != null && current.Main.Hands == HandUse.TwoHanded;
+
+            // Main hand can't be emptied (every hero needs a weapon); the other two can.
+            BuildColumn(_mainColumn, "Main Hand", Slot.Main, type, current,
+                current.Main != null ? current.Main.Name : "Empty", Describe(current.Main, null), false);
+            BuildColumn(_offColumn, "Off Hand", Slot.Off, type, current,
+                current.Off != null ? current.Off.Name : "Empty",
+                current.Off != null ? Describe(current.Off, null) : twoHanded ? "Main hand uses both hands" : "Click an item to equip it",
+                current.Off != null);
+            BuildColumn(_armorColumn, "Armor", Slot.Armor, type, current,
+                current.Armor != null ? current.Armor.Name : "Empty",
+                current.Armor != null ? "Armor" : "Click an item to equip it", current.Armor != null);
         }
 
-        private void BuildHeroList()
+        private void BuildHeroButtons(List<HeroTypeSO> types)
         {
-            int budget = Loadouts.Budget(_starterKit);
-            foreach (var type in _heroTypes.Types)
-            {
-                if (type == null || !ProfileService.IsUnlocked(type)) continue;
-                var captured = type;
-                var gear = Loadouts.Resolve(_starterKit, _heroTypes, type);
+            if (_heroButtonContainer == null || _heroButtonPrefab == null) return;
+            for (int i = _heroButtonContainer.childCount - 1; i >= 0; i--)
+                Destroy(_heroButtonContainer.GetChild(i).gameObject);
 
-                AddRow(type.DisplayName, $"{Loadouts.Points(_starterKit, gear)}/{budget} pts", Summary(gear),
-                    "Edit", true, () => { _editing = captured; _editSlot = Slot.Main; Say(string.Empty); Refresh(); });
+            foreach (var type in types)
+            {
+                var captured = type;
+                var button = Instantiate(_heroButtonPrefab, _heroButtonContainer);
+                var label = button.GetComponentInChildren<TextMeshProUGUI>();
+                if (label != null) label.text = type.DisplayName;
+                button.interactable = type != _editing;     // the open hero looks "pressed"
+                button.onClick.AddListener(() => { _editing = captured; Say(string.Empty); Refresh(); });
             }
         }
 
-        private void BuildGearEditor(HeroTypeSO type)
+        // Fills one column: the equipped slot on top, then everything you own that fits it.
+        private void BuildColumn(LoadoutColumnView column, string header, Slot slot, HeroTypeSO type, Gear current,
+            string equippedName, string equippedDetail, bool canEmpty)
         {
-            var current = Loadouts.Resolve(_starterKit, _heroTypes, type);
-            int budget = Loadouts.Budget(_starterKit);
-            var stats = type.Stats;
+            if (column == null) return;
 
-            AddRow($"< {type.DisplayName}", $"{Loadouts.Points(_starterKit, current)}/{budget} pts",
-                $"Body {stats.Body}  Mind {stats.Mind}  Spirit {stats.Spirit}",
-                "Back", true, () => { _editing = null; Say(string.Empty); Refresh(); });
+            System.Action onClear = null;
+            if (canEmpty)
+            {
+                onClear = () =>
+                {
+                    var next = current;
+                    if (slot == Slot.Off) next.Off = null;
+                    else if (slot == Slot.Armor) next.Armor = null;
+                    Save(type, next, $"{type.DisplayName} will start with no {header.ToLower()} item.");
+                };
+            }
+            column.SetSlot(header, equippedName, equippedDetail, onClear);
 
-            AddSlotRow("Main hand", Slot.Main, current.Main != null ? current.Main.Name : "empty");
-            AddSlotRow("Off hand", Slot.Off, current.Off != null ? current.Off.Name : "empty");
-            AddSlotRow("Armor", Slot.Armor, current.Armor != null ? current.Armor.Name : "empty");
-
-            // What can go in the selected slot.
-            if (_editSlot != Slot.Main) AddChoice(type, current, null, null);
-            if (_editSlot == Slot.Armor)
+            column.ClearList();
+            if (slot == Slot.Armor)
             {
                 foreach (var armor in Loadouts.Armors(_starterKit, type))
-                    if (Loadouts.IsUnlocked(_starterKit, _heroTypes, armor)) AddChoice(type, current, null, armor);
+                    if (Loadouts.IsUnlocked(_starterKit, _heroTypes, armor))
+                        AddChoice(column, slot, type, current, null, armor);
             }
             else
             {
                 foreach (var weapon in Loadouts.Weapons(_starterKit, type))
                 {
                     if (!Loadouts.IsUnlocked(_starterKit, _heroTypes, weapon)) continue;
-                    if (_editSlot == Slot.Main && weapon.Hands == HandUse.OffHand) continue;   // never fits here
-                    if (_editSlot == Slot.Off && weapon.Hands == HandUse.TwoHanded) continue;
-                    AddChoice(type, current, weapon, null);
+                    if (slot == Slot.Main && weapon.Hands == HandUse.OffHand) continue;     // never fits here
+                    if (slot == Slot.Off && weapon.Hands == HandUse.TwoHanded) continue;
+                    AddChoice(column, slot, type, current, weapon, null);
                 }
             }
-
-            if (ProfileService.GetLoadout(type.Id) != null)
-                AddRow("Reset", "", $"Go back to {type.DisplayName}'s own gear", "Reset", true, () =>
-                {
-                    ProfileService.ClearLoadout(type.Id);
-                    Say("Back to the default gear.");
-                    Refresh();
-                });
         }
 
-        private void AddSlotRow(string label, Slot slot, string itemName)
-        {
-            bool selected = _editSlot == slot;
-            AddRow($"{label}: {itemName}", selected ? "choosing" : "", selected ? "Pick from the list below." : "",
-                selected ? "Selected" : "Change", !selected, () => { _editSlot = slot; Refresh(); });
-        }
-
-        // One candidate for the selected slot: a weapon, an armor, or neither (= empty the slot).
-        private void AddChoice(HeroTypeSO type, Gear current, WeaponSO weapon, ArmorSO armor)
+        // One item in a column's list. Items that can't be equipped stay in the list, greyed, with the reason.
+        private void AddChoice(LoadoutColumnView column, Slot slot, HeroTypeSO type, Gear current, WeaponSO weapon, ArmorSO armor)
         {
             var next = current;
-            switch (_editSlot)
+            switch (slot)
             {
                 case Slot.Main:
                     next.Main = weapon;
@@ -302,25 +350,34 @@ namespace DungeonTower.UI
                 case Slot.Armor: next.Armor = armor; break;
             }
 
-            bool isCurrent = _editSlot == Slot.Armor ? current.Armor == armor
-                : _editSlot == Slot.Main ? current.Main == weapon : current.Off == weapon;
+            bool isCurrent = slot == Slot.Armor ? current.Armor == armor
+                : slot == Slot.Main ? current.Main == weapon : current.Off == weapon;
 
-            string title = weapon != null ? weapon.Name : armor != null ? armor.Name : "None";
-            int points = weapon != null ? Loadouts.PointCost(_starterKit, weapon)
-                : armor != null ? Loadouts.PointCost(_starterKit, armor) : 0;
+            string title = weapon != null ? weapon.Name : armor.Name;
+            int points = weapon != null ? Loadouts.PointCost(_starterKit, weapon) : Loadouts.PointCost(_starterKit, armor);
 
             string problem = isCurrent ? null : Loadouts.Problem(_starterKit, _heroTypes, type, next);
             string detail = problem ?? Describe(weapon, armor);
 
-            AddRow(title, $"{points} pts", detail,
+            column.AddRow(title, $"{points} pts", detail,
                 isCurrent ? "Equipped" : problem != null ? "Can't" : "Equip",
                 !isCurrent && problem == null,
-                () =>
-                {
-                    ProfileService.SetLoadout(type.Id, Loadouts.NameOf(next.Main), Loadouts.NameOf(next.Off), Loadouts.NameOf(next.Armor));
-                    Say($"{type.DisplayName} will start with {title}.");
-                    Refresh();
-                });
+                () => Save(type, next, $"{type.DisplayName} will start with {title}."));
+        }
+
+        private void Save(HeroTypeSO type, Gear gear, string message)
+        {
+            ProfileService.SetLoadout(type.Id, Loadouts.NameOf(gear.Main), Loadouts.NameOf(gear.Off), Loadouts.NameOf(gear.Armor));
+            Say(message);
+            Refresh();
+        }
+
+        private void ResetLoadout()
+        {
+            if (_editing == null) return;
+            ProfileService.ClearLoadout(_editing.Id);
+            Say($"{_editing.DisplayName} is back to the default gear.");
+            Refresh();
         }
 
         // ---- Small helpers ------------------------------------------------------------
@@ -331,14 +388,6 @@ namespace DungeonTower.UI
             Say("Not enough gems.");
             Refresh();
             return false;
-        }
-
-        private static string Summary(Gear gear)
-        {
-            string main = gear.Main != null ? gear.Main.Name : "no weapon";
-            string off = gear.Off != null ? ", " + gear.Off.Name : "";
-            string armor = gear.Armor != null ? ", " + gear.Armor.Name : ", no armor";
-            return main + off + armor;
         }
 
         private static string Describe(WeaponSO weapon, ArmorSO armor)
