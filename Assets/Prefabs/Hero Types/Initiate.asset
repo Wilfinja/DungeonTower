@@ -21,7 +21,7 @@ MonoBehaviour:
   _gemCost: 0
   _weapon: {fileID: 11400000, guid: 7f16a109a66a70d4fb716863ea241054, type: 2}
   _offHand: {fileID: 0}
-  _armor: {fileID: 11400000, guid: 31cdcfe4e9017bb45b8cc06fdadce139, type: 2}
+  _armor: {fileID: 11400000, guid: 80e3cb5c45a22444297c7d637f013901, type: 2}
   _beltPotions:
   - {fileID: 11400000, guid: fc38316a7c7a8754ea6e66665325384b, type: 2}
   _beltScrolls: []
