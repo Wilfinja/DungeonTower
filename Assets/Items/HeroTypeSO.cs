@@ -40,7 +40,7 @@ namespace DungeonTower.Items
         [Tooltip("Optional: shield, focus, or a second one-handed weapon.")]
         [SerializeField] private WeaponSO _offHand;
         [SerializeField] private ArmorSO _armor;
-        [Tooltip("Fills belt slots in order; repeat an asset to stack it.")]
+        [Tooltip("Fills belt slots in order, one item per slot. Extras past the belt size go to the inventory.")]
         [SerializeField] private List<PotionSO> _beltPotions = new List<PotionSO>();
         [SerializeField] private List<ScrollSO> _beltScrolls = new List<ScrollSO>();
 

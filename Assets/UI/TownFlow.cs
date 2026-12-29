@@ -43,6 +43,10 @@ namespace DungeonTower.UI
         [Tooltip("The gear list and base budget. Heroes start with the loadout picked at the blacksmith. Leave empty to use each hero type's own gear.")]
         [SerializeField] private StarterKitSO _starterKit;
 
+        [Header("Potion Maker")]
+        [Tooltip("The potion upgrades for sale. Heroes start with the upgraded potions. Leave empty for none.")]
+        [SerializeField] private PotionUpgradesSO _potionUpgrades;
+
         [Header("Run")]
         [SerializeField] private Button _descendButton;
         [Tooltip("Optional. Shown only when a saved run exists.")]
@@ -136,6 +140,7 @@ namespace DungeonTower.UI
             {
                 var setup = type.ToSetup();
                 Loadouts.Apply(setup, type, _starterKit, _tavern.Registry);
+                TownUpgrades.UpgradePotions(setup, _potionUpgrades);
                 seen.TryGetValue(setup.Name, out var count);
                 seen[setup.Name] = count + 1;
                 if (count > 0) setup.Name += " " + (count + 1);

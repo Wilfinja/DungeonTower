@@ -28,6 +28,30 @@ namespace DungeonTower.UI
         // A piece of gear is unlocked once this has any level. Takes the asset's name.
         public static string GearKey(UnityEngine.Object gear) => "gear:" + gear.name;
 
+        // Potion Maker: belts start with BaseBeltSlots and each level adds one, up to MaxBeltSlots.
+        public const string BeltKey = "beltSlots";
+        public const int BaseBeltSlots = 2;
+        public const int MaxBeltSlots = 4;
+
+        public static int BeltLevel => ProfileService.GetUpgradeLevel(BeltKey);
+        public static int BeltSlots => UnityEngine.Mathf.Clamp(BaseBeltSlots + BeltLevel, BaseBeltSlots, MaxBeltSlots);
+
+        // A potion upgrade is bought once; this takes the potion it makes (the To of an entry).
+        public static string PotionKey(UnityEngine.Object potion) => "potion:" + potion.name;
+        public static bool OwnsPotion(UnityEngine.Object potion) => ProfileService.GetUpgradeLevel(PotionKey(potion)) > 0;
+
+        // Swaps each potion a hero would start with for its bought upgrade.
+        // Call once per hero, as the run starts (after the hero's gear is set).
+        public static void UpgradePotions(HeroSetup setup, DungeonTower.Items.PotionUpgradesSO upgrades)
+        {
+            if (upgrades == null) return;
+            for (int i = 0; i < setup.BeltPotions.Count; i++)
+            {
+                if (setup.BeltPotions[i] is DungeonTower.Items.PotionSO potion)
+                    setup.BeltPotions[i] = upgrades.Resolve(potion, OwnsPotion);
+            }
+        }
+
         // +1 damage per level. To make it +2 per level, change it here only.
         public static float WeaponDamageBonus(WeaponId group) => WeaponLevel(group);
 
