@@ -37,7 +37,12 @@ namespace DungeonTower.Combat
         public int TargetingRange { get; }
         public SupportTargetingStrategy SupportTargetingStrategy { get; }
         public float SupportHealThreshold { get; }
-        public Belt Belt { get; } = new Belt(BeltSlotCount);
+        public Belt Belt { get; private set; } = new Belt(BeltSlotCount);
+
+        // Gives this unit a belt with a different number of slots (the town's
+        // Potion Maker sets heroes' belts). The new belt is empty, so call this
+        // before anything is loaded onto it.
+        public void SetBeltSize(int slots) => Belt = new Belt(Math.Max(0, slots));
         public StatusEffectTracker Status { get; }
 
         // A hero's actions for the current phase (movement, abilities, gear

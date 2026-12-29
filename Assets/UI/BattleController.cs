@@ -594,6 +594,7 @@ namespace DungeonTower.UI
                 Debug.LogWarning($"{setup.Name} can't equip {setup.Armor.Name} — stat requirement not met.");
 
             hero.RestoreToFull();
+            hero.SetBeltSize(TownUpgrades.BeltSlots);   // the Potion Maker grows this
             LoadBeltFromLists(hero.Belt, setup.BeltPotions, setup.BeltScrolls);
             TownUpgrades.ApplyTo(hero);   // Blacksmith bonuses; see TownUpgrades
             return hero;
