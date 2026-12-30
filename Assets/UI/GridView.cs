@@ -39,6 +39,30 @@ namespace DungeonTower.UI
             }
         }
 
+        /// <summary>The sorting order of the dungeon's tiles, so room art can be drawn just under it.</summary>
+        public int TileSortingOrder
+        {
+            get
+            {
+                var sprite = _tilePrefab != null ? _tilePrefab.GetComponent<SpriteRenderer>() : null;
+                return sprite != null ? sprite.sortingOrder : 0;
+            }
+        }
+
+        /// <summary>
+        /// Makes these tiles see-through so hand-drawn room art shows underneath.
+        /// Doors keep their own look, so the doorway is always visible.
+        /// </summary>
+        public void OverlayWithArt(IEnumerable<GridPosition> cells, DungeonMap map)
+        {
+            foreach (var cell in cells)
+            {
+                if (!_tiles.TryGetValue(cell, out var tile)) continue;
+                if (map.GetTile(cell) == TileType.Door) continue;
+                tile.SetArtOverlay(true);
+            }
+        }
+
         public void SetDoorOpen(GridPosition position, bool open)
         {
             if (_tiles.TryGetValue(position, out var tile))

@@ -66,6 +66,8 @@ namespace DungeonTower.UI
         [SerializeField] private List<Chest> _chests = new List<Chest>();
         [Tooltip("Prefab for the chests the game places each floor from the theme's chest loot (a Chest component plus a SpriteRenderer). Leave empty for no generated chests.")]
         [SerializeField] private Chest _chestPrefab;
+        [Tooltip("The hand-made rooms that can appear (boss rooms, special rooms). Leave empty for a floor of generated rooms only.")]
+        [SerializeField] private PresetRoomPoolSO _presetRooms;
 
         [Header("Phase UI (optional)")]
         [Tooltip("Shows e.g. 'Round 3 - Hero phase' / 'Enemy phase'.")]
@@ -157,6 +159,10 @@ namespace DungeonTower.UI
         private enum ActionMode { Move, Ability, Scroll }
 
         private readonly System.Random _rng = new System.Random();
+
+        // The hand-made rooms placed on this floor (their art, and what a save needs to bring them back).
+        private readonly List<PresetRoom> _presetArt = new List<PresetRoom>();
+        private readonly List<SavePreset> _presetPlacements = new List<SavePreset>();
         private DungeonMap _map;
         private BattlefieldObjectRegistry _battlefieldObjects;
         private IWalkableMap _movementMap;
@@ -355,7 +361,7 @@ namespace DungeonTower.UI
             bool continuing = RunState.IsActive;
             if (continuing) _currentFloor = RunState.Floor;
 
-            var dungeon = MapGenerator.GenerateProcedural(_mapGen);
+            var dungeon = MapGenerator.GenerateProcedural(_mapGen, BuildPresetRequests());
             _map = dungeon.Map;
             _battlefieldObjects = new BattlefieldObjectRegistry();
             _movementMap = new MovementMapView(_map, _battlefieldObjects);
@@ -363,6 +369,7 @@ namespace DungeonTower.UI
             _sightMap = new SightMapView(_map, _battlefieldObjects);
             Debug.Log($"Floor {_currentFloor}: generated {dungeon.Rooms.Count} room(s)");
             _gridView.BuildFrom(_map);
+            SpawnPresetArt(dungeon);
 
             if (continuing) _inventory = RunState.Inventory;
             else SeedStartingInventory();
@@ -376,6 +383,7 @@ namespace DungeonTower.UI
                 SpawnUnitView(unit);
 
             PlaceThemeChests(dungeon, units);
+            PlacePresetChests(dungeon);
 
             _heroPhaseRound = -1;
             _lastTickedRound = -1;
@@ -406,6 +414,70 @@ namespace DungeonTower.UI
             }
         }
 
+        // ---- Hand-made rooms ----------------------------------------------
+        // The generator places the rooms; this draws their art over the dungeon's
+        // plain tiles, puts their chests and enemies on their markers, and
+        // remembers them for saving. Hand-made rooms get no random chests or
+        // generated enemies: only what the room's markers say.
+        private List<PresetRequest> BuildPresetRequests()
+        {
+            var requests = new List<PresetRequest>();
+            if (_presetRooms == null) return requests;
+
+            var theme = _themeRegistry != null ? _themeRegistry.GetThemeForFloor(_currentFloor) : null;
+            foreach (var pick in _presetRooms.PickFor(theme, _currentFloor, _rng))
+            {
+                var template = pick.Room.Template;
+                if (template == null) continue;   // PresetRoom already said why
+                requests.Add(new PresetRequest { Template = template, Required = pick.Required });
+            }
+            return requests;
+        }
+
+        private void SpawnPresetArt(GeneratedDungeon dungeon)
+        {
+            foreach (var placed in dungeon.PlacedRooms)
+            {
+                if (placed.Template.Source is PresetRoom prefab)
+                    AddPresetArt(prefab, placed.Origin);
+            }
+            Debug.Log($"Floor {_currentFloor}: placed {dungeon.PlacedRooms.Count} hand-made room(s).");
+        }
+
+        private void AddPresetArt(PresetRoom prefab, GridPosition origin)
+        {
+            var art = prefab.Spawn(origin, transform, _gridView.TileSortingOrder);
+            if (art == null) return;
+
+            _presetArt.Add(art);
+            _presetPlacements.Add(new SavePreset { name = prefab.name, x = origin.X, y = origin.Y });
+            _gridView.OverlayWithArt(prefab.ArtTiles(origin), _map);
+        }
+
+        private void PlacePresetChests(GeneratedDungeon dungeon)
+        {
+            var theme = _themeRegistry != null ? _themeRegistry.GetThemeForFloor(_currentFloor) : null;
+            foreach (var placed in dungeon.PlacedRooms)
+            {
+                foreach (var spot in placed.Spots(RoomSpotKind.Chest))
+                {
+                    var marker = spot.Source as RoomMarker;
+                    var prefab = marker != null && marker.ChestPrefab != null ? marker.ChestPrefab : _chestPrefab;
+                    if (prefab == null) continue;
+
+                    var chest = Instantiate(prefab, GridToWorld.ToWorldPosition(spot.Position), Quaternion.identity, transform);
+                    chest.Place(spot.Position);
+                    if (marker == null || marker.RollThemeLoot)
+                    {
+                        if (theme != null) ChestLootRoller.Fill(chest, theme, _currentFloor, _rng);
+                        chest.AddGems(RollChestGems(_currentFloor));
+                    }
+                    if (marker != null) chest.AddGems(marker.ExtraGems);
+                    _chests.Add(chest);
+                }
+            }
+        }
+
         // ---- Themed chests ------------------------------------------------
         // Each floor gets a random number of chests (set on the theme), put in
         // different rooms where they won't block a doorway: away from the
@@ -424,7 +496,7 @@ namespace DungeonTower.UI
             var avoid = new List<GridPosition>(dungeon.ExitTiles);
             avoid.AddRange(units.Select(u => u.Position));
 
-            var rooms = dungeon.Rooms.OrderBy(_ => _rng.Next()).ToList();
+            var rooms = dungeon.Rooms.Where(r => !dungeon.IsPreset(r)).OrderBy(_ => _rng.Next()).ToList();
             var placed = new List<GridPosition>();
 
             for (int i = 0; i < count && rooms.Count > 0; i++)
@@ -622,8 +694,27 @@ namespace DungeonTower.UI
             var exclude = new List<GridPosition>(playerSpawns);
             exclude.AddRange(dungeon.ExitTiles);   // keep enemies off the stairs
 
+            // Hand-made rooms first, so their bosses count toward the floor's boss cap.
+            foreach (var placed in dungeon.PlacedRooms)
+            {
+                var roam = placed.Room.Tiles().ToList();
+                foreach (var spot in placed.Spots(RoomSpotKind.Enemy))
+                {
+                    var marker = spot.Source as RoomMarker;
+                    var kit = marker != null && marker.Enemy != null ? marker.Enemy : PickEnemy(theme);
+                    if (kit == null) continue;
+
+                    if (kit.Role == EnemyRole.Boss) _bossesSpawnedThisFloor++;
+                    var unit = CreateEnemyUnit(kit, spot.Position);
+                    unit.SetRoamZone(roam);
+                    units.Add(unit);
+                    exclude.Add(spot.Position);
+                }
+            }
+
             foreach (var room in dungeon.Rooms.Skip(1))
             {
+                if (dungeon.IsPreset(room)) continue;   // hand-made rooms only have the enemies they mark
                 var group = BuildRoomEncounter(dungeon, theme, room, exclude);
                 units.AddRange(group);
                 exclude.AddRange(group.Select(u => u.Position));
@@ -639,7 +730,7 @@ namespace DungeonTower.UI
         private List<CombatUnit> BuildRoomEncounter(
             GeneratedDungeon dungeon, DungeonThemeSO theme, Room room, List<GridPosition> exclude)
         {
-            int slotCount = ComputeSlotCount(room.Width * room.Height, TilesPerEnemyRoom, MinPerRoom, MaxPerRoom);
+            int slotCount = ComputeSlotCount(room.Area, TilesPerEnemyRoom, MinPerRoom, MaxPerRoom);
             var spawns = SpawnZones.SpawnsNearPosition(dungeon, room.Center, slotCount, exclude);
             var roamZone = room.Tiles().ToList();
             return SpawnGroup(theme, spawns, roamZone);

@@ -152,6 +152,9 @@ namespace DungeonTower.UI
             foreach (var chest in _chests)
                 if (chest != null) data.chests.Add(CaptureContainer(chest, catalog));
 
+            foreach (var preset in _presetPlacements)
+                data.presets.Add(new SavePreset { name = preset.name, x = preset.x, y = preset.y });
+
             foreach (var pile in _lootOnGround)
                 if (!pile.IsEmpty) data.loot.Add(CaptureContainer(pile, catalog));
 
@@ -333,6 +336,7 @@ namespace DungeonTower.UI
             _doorPassMap = new MovementMapView(_map, _battlefieldObjects, false);
             _sightMap = new SightMapView(_map, _battlefieldObjects);
             _gridView.BuildFrom(_map);
+            RestorePresetArt(data);
 
             // The shared inventory, slot for slot.
             _inventory = new PartyInventory();
@@ -487,6 +491,26 @@ namespace DungeonTower.UI
                 if (ability != null && ability.Name == abilityName) return ability;
             }
             return null;
+        }
+
+        // The map's tiles were saved, so only the hand-made rooms' art needs redrawing.
+        private void RestorePresetArt(SaveData data)
+        {
+            foreach (var old in _presetArt)
+                if (old != null) Destroy(old.gameObject);
+            _presetArt.Clear();
+            _presetPlacements.Clear();
+
+            foreach (var saved in data.presets)
+            {
+                var prefab = _presetRooms != null ? _presetRooms.Find(saved.name) : null;
+                if (prefab == null)
+                {
+                    Debug.LogWarning($"BattleController: couldn't find the hand-made room '{saved.name}' from the save, so its art is missing.");
+                    continue;
+                }
+                AddPresetArt(prefab, new GridPosition(saved.x, saved.y));
+            }
         }
 
         private void RestoreChests(SaveData data, SaveCatalog catalog)
