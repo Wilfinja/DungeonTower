@@ -37,6 +37,11 @@ namespace DungeonTower.UI
         private bool _doorOpen;
         private HighlightState _highlightState = HighlightState.None;
         private FogState _fogState = FogState.Visible;
+        private bool _artOverlay;
+
+        // A tile under a preset room's hand-drawn art draws nothing of its own
+        // (so the art shows), except a see-through highlight and the fog.
+        [SerializeField, Range(0f, 1f)] private float _overlayHighlightAlpha = 0.45f;
 
         public GridPosition Position { get; private set; }
 
@@ -64,6 +69,12 @@ namespace DungeonTower.UI
             ApplyColor();
         }
 
+        public void SetArtOverlay(bool overlaid)
+        {
+            _artOverlay = overlaid;
+            ApplyColor();
+        }
+
         public void SetDoorOpen(bool open)
         {
             _doorOpen = open;
@@ -83,6 +94,21 @@ namespace DungeonTower.UI
             if (_fogState == FogState.Hidden)
             {
                 _renderer.color = _hiddenColor;
+                return;
+            }
+
+            if (_artOverlay)
+            {
+                Color overlay;
+                if (_highlightState == HighlightState.None)
+                    overlay = _fogState == FogState.Explored ? new Color(0f, 0f, 0f, 1f - _exploredDarken) : Color.clear;
+                else
+                {
+                    overlay = _highlightState == HighlightState.Move ? _moveHighlightColor
+                        : _highlightState == HighlightState.Attack ? _attackHighlightColor : _previewHighlightColor;
+                    overlay.a = _overlayHighlightAlpha;
+                }
+                _renderer.color = overlay;
                 return;
             }
 

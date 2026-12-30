@@ -42,6 +42,9 @@ namespace DungeonTower.UI
 
         public List<SaveBattlefieldObject> objects = new List<SaveBattlefieldObject>();
         public List<SaveContainer> chests = new List<SaveContainer>();
+
+        // The hand-made rooms on this floor, so their art comes back on load.
+        public List<SavePreset> presets = new List<SavePreset>();
         public List<SaveContainer> loot = new List<SaveContainer>();
 
         // One entry per inventory slot, empty ones included, so the
@@ -67,6 +70,14 @@ namespace DungeonTower.UI
         public SaveItemKind kind;
         public string name;
         public int count;
+    }
+
+    [Serializable]
+    public sealed class SavePreset
+    {
+        public string name;   // the room prefab's name
+        public int x;         // where its box was placed
+        public int y;
     }
 
     [Serializable]

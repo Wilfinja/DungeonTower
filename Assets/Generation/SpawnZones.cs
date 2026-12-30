@@ -13,8 +13,26 @@ namespace DungeonTower.Generation
     /// </summary>
     public static class SpawnZones
     {
+        // A preset room can mark exactly where the party starts; any heroes
+        // beyond the marked spots are placed on the nearest free tiles.
         public static List<GridPosition> PlayerSpawns(GeneratedDungeon dungeon, int count)
-            => SpawnsNear(dungeon.Map, dungeon.Rooms.First().Center, count, null);
+        {
+            var result = new List<GridPosition>();
+            foreach (var spot in dungeon.StartSpots)
+            {
+                if (result.Count >= count) break;
+                if (dungeon.Map.IsWalkable(spot) && !result.Contains(spot)) result.Add(spot);
+            }
+            if (result.Count >= count) return result;
+
+            var center = result.Count > 0 ? result[0] : dungeon.Rooms.First().Center;
+            foreach (var extra in SpawnsNear(dungeon.Map, center, count, result))
+            {
+                if (result.Count >= count) break;
+                result.Add(extra);
+            }
+            return result;
+        }
 
         public static List<GridPosition> EnemySpawns(
             GeneratedDungeon dungeon, int count, IReadOnlyCollection<GridPosition> exclude)
